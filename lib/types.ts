@@ -1,0 +1,36 @@
+export type Role = 'coach' | 'runner';
+export type Dist = 5 | 10;
+
+export type Profile = {
+  id: string;
+  display_name: string;
+  role: Role;
+  weekly_target_km: number | null;
+};
+
+export type Runner = {
+  id: string;
+  name: string;
+  user_id: string | null;
+  created_at: string;
+};
+
+export type WeekRow = {
+  runner_id: string;
+  week_start: string; // YYYY-MM-DD, always a Monday
+  km: number;
+};
+
+export type Trial = {
+  id: string;
+  runner_id: string;
+  trial_date: string; // YYYY-MM-DD
+  distance_km: Dist;
+  splits_sec: number[];
+  avg_heart_rate: number | null;
+  max_heart_rate: number | null;
+};
+
+export type TrialX = Trial & { total: number };
+
+export type Sel = { runnerId: string | null; dist: Dist; trialId: string | null };

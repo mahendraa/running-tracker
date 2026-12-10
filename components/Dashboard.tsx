@@ -1,0 +1,227 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import { toCsv, downloadText } from '@/lib/csv';
+import { fmtT, todayLocal } from '@/lib/format';
+import { compute, resolveSel } from '@/lib/stats';
+import type { Profile, Runner, Sel, Trial, WeekRow } from '@/lib/types';
+import { TipProvider } from './Tip';
+import Tiles from './Tiles';
+import MileageGrid from './MileageGrid';
+import TrialPanel from './TrialPanel';
+import Roster from './Roster';
+import { HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
+
+type Modal = null | 'runner' | 'mileage' | 'trial' | 'heart-rate' | 'settings';
+type Props = { profile: Profile; runners: Runner[]; weeks: WeekRow[]; trials: Trial[]; today: string };
+
+export default function Dashboard({ profile, runners, weeks, trials, today: serverToday }: Props) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [today, setToday] = useState(serverToday);
+  const [sel, setSel] = useState<Sel>({ runnerId: null, dist: 5, trialId: null });
+  const [modal, setModal] = useState<Modal>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  // The server renders with its own date; switch to the viewer's local date once mounted.
+  useEffect(() => setToday(todayLocal()), []);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    if (!confirm) return;
+    const t = setTimeout(() => setConfirm(null), 5000);
+    return () => clearTimeout(t);
+  }, [confirm]);
+
+  const c = useMemo(() => compute(runners, weeks, trials, today), [runners, weeks, trials, today]);
+  const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
+
+  const isCoach = profile.role === 'coach';
+  const mine = c.runners.find((r) => r.user_id === profile.id);
+  const canWrite = useCallback(
+    (rid: string) => isCoach || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
+    [isCoach, c.runners, profile.id],
+  );
+  const writable = c.runners.filter((r) => canWrite(r.id));
+  const firstWritable = (writable.find((r) => r.id === eff.runnerId) ?? writable[0])?.id;
+
+  const refresh = () => startTransition(() => router.refresh());
+  const closeModal = useCallback(() => setModal(null), []);
+  const done: Done = (message, s) => {
+    setModal(null);
+    setToast(message);
+    if (s) setSel(s);
+    refresh();
+  };
+
+  function selectRunner(id: string) {
+    setSel({ runnerId: id, dist: eff.dist, trialId: null });
+    document.getElementById('trial')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function remove(kind: 'trial' | 'runner', id: string) {
+    const key = `${kind === 'trial' ? 't' : 'r'}:${id}`;
+    if (confirm !== key) {
+      setConfirm(key);
+      return;
+    }
+    setConfirm(null);
+    const { error } = await createClient()
+      .from(kind === 'trial' ? 'time_trials' : 'runners')
+      .delete()
+      .eq('id', id);
+    if (error) {
+      setToast(`Could not remove: ${error.message}`);
+      return;
+    }
+    setToast(kind === 'trial' ? 'Time trial removed' : 'Runner removed');
+    refresh();
+  }
+
+  async function fetchAll<T>(table: string, columns: string, order: string): Promise<T[]> {
+    const supabase = createClient();
+    const out: T[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from(table).select(columns).order(order).range(from, from + 999);
+      if (error) throw error;
+      out.push(...((data ?? []) as T[]));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  }
+
+  async function exportCsv(kind: 'weeks' | 'trials') {
+    try {
+      const name = (id: string) => c.runners.find((r) => r.id === id)?.name ?? '';
+      if (kind === 'weeks') {
+        const rows = await fetchAll<WeekRow>('weekly_mileage', 'runner_id, week_start, km', 'week_start');
+        downloadText('weekly-mileage.csv', toCsv([['runner', 'week_start', 'km'], ...rows.map((w) => [name(w.runner_id), w.week_start, Number(w.km)])]));
+      } else {
+        const rows = await fetchAll<Trial>('time_trials', 'id, runner_id, trial_date, distance_km, splits_sec, avg_heart_rate, max_heart_rate', 'trial_date');
+        const head = ['runner', 'date', 'distance_km', 'total', 'avg_pace_per_km', 'avg_heart_rate_bpm', 'max_heart_rate_bpm', ...Array.from({ length: 10 }, (_, k) => `km${k + 1}`)];
+        downloadText(
+          'time-trials.csv',
+          toCsv([
+            head,
+            ...rows.map((t) => {
+              const sp = t.splits_sec.map(Number);
+              const total = sp.reduce((a, b) => a + b, 0);
+              return [name(t.runner_id), t.trial_date, t.distance_km, fmtT(total), fmtT(total / t.distance_km), t.avg_heart_rate, t.max_heart_rate, ...Array.from({ length: 10 }, (_, k) => (sp[k] != null ? fmtT(sp[k]) : ''))];
+            }),
+          ]),
+        );
+      }
+    } catch (e) {
+      setToast(`Export failed: ${(e as { message?: string }).message ?? 'unknown error'}`);
+    }
+  }
+
+  return (
+    <TipProvider>
+      <div className="page">
+        <header className="top">
+          <div>
+            <h1>Running Tracker</h1>
+            <p className="sub">Weekly mileage and 5K / 10K time-trial splits for every runner</p>
+          </div>
+          <div className="actions">
+            {writable.length > 0 && (
+              <>
+                <button className="btn" onClick={() => setModal('mileage')}>
+                  Log mileage
+                </button>
+                <button className="btn" onClick={() => setModal('trial')}>
+                  Add time trial
+                </button>
+              </>
+            )}
+            {isCoach && (
+              <button className="btn ghost" onClick={() => setModal('runner')}>
+                Add runner
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="status">
+          <span className="who">
+            <b>{profile.display_name || 'You'}</b>
+            <span className="pill">{profile.role.toUpperCase()}</span>
+          </span>
+          <button className="lnk muted small" onClick={() => setModal('settings')}>
+            Settings
+          </button>
+          <form action="/auth/signout" method="post">
+            <button className="lnk muted small" type="submit">
+              Sign out
+            </button>
+          </form>
+        </div>
+
+        {c.runners.length === 0 && (
+          <div className="banner">
+            {isCoach ? 'No runners yet. Use Add runner to start your team.' : 'No runners yet. Ask a coach to add you.'}
+          </div>
+        )}
+        {c.runners.length > 0 && writable.length === 0 && (
+          <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
+        )}
+
+        <Tiles c={c} profile={profile} mine={mine} />
+        <MileageGrid c={c} onSelect={selectRunner} />
+        <TrialPanel
+          c={c}
+          sel={eff}
+          setSel={setSel}
+          canWrite={canWrite}
+          confirm={confirm}
+          onRemove={(id) => remove('trial', id)}
+          onAdd={() => setModal('trial')}
+          onEditHeartRate={(trialId) => {
+            setSel({ ...eff, trialId });
+            setModal('heart-rate');
+          }}
+        />
+        <Roster c={c} meId={profile.id} isCoach={isCoach} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
+
+        {c.runners.length > 0 && (
+          <div className="foot">
+            <span className="muted small">Export all data as CSV for spreadsheets.</span>
+            <span className="actions">
+              <button className="btn ghost" onClick={() => exportCsv('weeks')}>
+                Weekly mileage CSV
+              </button>
+              <button className="btn ghost" onClick={() => exportCsv('trials')}>
+                Time trials CSV
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {modal === 'runner' && <RunnerForm onDone={done} onClose={closeModal} />}
+      {modal === 'mileage' && firstWritable && (
+        <MileageForm runners={writable} defaultRunnerId={firstWritable} today={today} onDone={done} onClose={closeModal} />
+      )}
+      {modal === 'trial' && firstWritable && (
+        <TrialForm runners={writable} defaultRunnerId={firstWritable} defaultDist={eff.dist} today={today} onDone={done} onClose={closeModal} />
+      )}
+      {modal === 'settings' && <SettingsForm profile={profile} onDone={done} onClose={closeModal} />}
+      {modal === 'heart-rate' && eff.trialId && c.trials.find((t) => t.id === eff.trialId) && (
+        <HeartRateForm trial={c.trials.find((t) => t.id === eff.trialId)!} onDone={done} onClose={closeModal} />
+      )}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+    </TipProvider>
+  );
+}
