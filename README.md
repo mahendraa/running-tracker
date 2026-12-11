@@ -12,7 +12,8 @@ Supabase client           @supabase/ssr (auth + database requests)
 Supabase backend          Auth + PostgreSQL (Row Level Security)
    profiles          display name, role, weekly km target
    runners           one row per runner (linked to an account or coach-managed)
-   weekly_mileage    km per runner per Monday-start week
+   weekly_mileage    legacy weekly totals
+   daily_mileage     km per runner per date
    time_trials       5K / 10K trials with one split per km
 ```
 
@@ -31,7 +32,7 @@ Use a **separate Supabase project** for this app. The migration creates a `profi
 `auth.users` trigger, which would clash with another app's tables in the same project (the script stops
 with an error rather than changing them).
 
-1. Create a project, then open **SQL Editor** and run `supabase/migrations/0001_running_tracker.sql`.
+1. Create a project, then open **SQL Editor** and run the SQL migrations in `supabase/migrations` in filename order.
    (Or with the Supabase CLI: `supabase link --project-ref <ref>` then `supabase db push`.)
 2. **Authentication > URL Configuration**: set *Site URL* to your public address, for example
    `https://runs.example.com`, and add `https://runs.example.com/auth/callback` to *Redirect URLs*.

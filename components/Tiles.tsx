@@ -1,78 +1,45 @@
 import type { ReactNode } from 'react';
-import { fmtDay, fmtKm, fmtT } from '@/lib/format';
-import { NW, type Computed } from '@/lib/stats';
-import type { Profile, Runner, TrialX } from '@/lib/types';
+import { addDays, fmtDay, fmtKm, fmtT, weekOf } from '@/lib/format';
+import type { Computed } from '@/lib/stats';
+import type { DayMileage, Profile, Runner } from '@/lib/types';
 
 function Tile({ label, value, sub, children }: { label: string; value: ReactNode; sub: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="tile">
-      <div className="t-label">{label}</div>
-      <div className="t-val">{value}</div>
-      <div className="t-sub">{sub}</div>
-      {children}
-    </div>
-  );
+  return <div className="tile"><div className="t-label">{label}</div><div className="t-val">{value}</div><div className="t-sub">{sub}</div>{children}</div>;
 }
 
-export default function Tiles({ c, profile, mine }: { c: Computed; profile: Profile; mine: Runner | undefined }) {
-  const has = c.runners.length > 0;
-  const now = c.team[NW - 1];
-  const prev = c.team[NW - 2];
-  const runnerName = (t: TrialX) => c.runners.find((r) => r.id === t.runner_id)?.name ?? 'Runner';
-  const pbSub = (b: TrialX | null, d: number) =>
-    b ? `${runnerName(b)} · ${fmtDay(b.trial_date)} · ${fmtT(b.total / d)} /km` : `No ${d}K time trial yet`;
-
-  const target = profile.weekly_target_km;
-  const myKm = mine ? c.by[mine.id]?.[c.wks[NW - 1]] ?? 0 : 0;
+export default function Tiles({ c, profile, runner, daily, today }: { c: Computed; profile: Profile; runner: Runner | undefined; daily: DayMileage[]; today: string }) {
+  const currentWeek = weekOf(today);
+  const sumDays = (rid: string) => daily.filter((d) => d.runner_id === rid && d.mileage_date >= currentWeek && d.mileage_date <= today).reduce((s, d) => s + Number(d.km), 0);
+  const thisWeek = runner ? (daily.some((d) => d.runner_id === runner.id && d.mileage_date >= currentWeek && d.mileage_date <= today)
+    ? sumDays(runner.id)
+    : c.by[runner.id]?.[currentWeek] ?? 0) : 0;
+  const target = runner?.user_id === profile.id ? profile.weekly_target_km : null;
+  const maxRunner = c.runners.map((r) => ({ runner: r, km: daily.some((d) => d.runner_id === r.id && d.mileage_date >= currentWeek && d.mileage_date <= today)
+    ? sumDays(r.id)
+    : c.by[r.id]?.[currentWeek] ?? 0 })).sort((a, b) => b.km - a.km)[0];
+  const avgValues = runner ? Array.from({ length: 4 }, (_, i) => {
+    const week = addWeek(currentWeek, -(i + 1));
+    const end = addDays(week, 6);
+    const dated = daily.filter((d) => d.runner_id === runner.id && d.mileage_date >= week && d.mileage_date <= end);
+    return dated.length ? dated.reduce((s, d) => s + Number(d.km), 0) : c.by[runner.id]?.[week];
+  }).filter((v): v is number => v != null) : [];
+  const avg = avgValues.length ? avgValues.reduce((s, v) => s + v, 0) / avgValues.length : null;
+  const best5 = runner ? c.pb[`${runner.id}:5`] : undefined;
+  const best10 = runner ? c.pb[`${runner.id}:10`] : undefined;
 
   return (
     <section className="tiles" aria-label="Summary">
-      {mine && target != null && target > 0 && (
-        <Tile
-          label="Your week"
-          value={
-            <>
-              {fmtKm(myKm)}
-              <span className="u">/ {fmtKm(target)} km</span>
-            </>
-          }
-          sub={myKm >= target ? 'Target reached' : `${fmtKm(target - myKm)} km to your weekly target`}
-        >
-          <div className="meter" aria-hidden="true">
-            <i style={{ width: `${Math.min(100, (myKm / target) * 100)}%` }} />
-          </div>
-        </Tile>
-      )}
-      <Tile
-        label="Team, this week"
-        value={
-          has ? (
-            <>
-              {fmtKm(now.s)}
-              <span className="u">km</span>
-            </>
-          ) : (
-            '–'
-          )
-        }
-        sub={has ? (prev.c ? `Last week ${fmtKm(prev.s)} km` : 'Nothing logged last week') : 'Add a runner to begin'}
-      />
-      <Tile
-        label="Average per runner"
-        value={
-          c.avgAll != null ? (
-            <>
-              {fmtKm(c.avgAll)}
-              <span className="u">km / week</span>
-            </>
-          ) : (
-            '–'
-          )
-        }
-        sub="Last 4 completed weeks, logged entries only"
-      />
-      <Tile label="Fastest 5K" value={c.best5 ? fmtT(c.best5.total) : '–'} sub={pbSub(c.best5, 5)} />
-      <Tile label="Fastest 10K" value={c.best10 ? fmtT(c.best10.total) : '–'} sub={pbSub(c.best10, 10)} />
+      <Tile label="Your week" value={<>{fmtKm(thisWeek)}<span className="u">km</span></>} sub={target != null && target > 0 ? (thisWeek >= target ? 'Target reached' : `${fmtKm(target - thisWeek)} km to weekly target`) : `This week for ${runner?.name ?? 'selected runner'}`}>
+        {target != null && target > 0 && <div className="meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (thisWeek / target) * 100)}%` }} /></div>}
+      </Tile>
+      <Tile label="Average per runner" value={avg != null ? <>{fmtKm(avg)}<span className="u">km / week</span></> : '–'} sub={`${runner?.name ?? 'Selected runner'} · last 4 completed weeks`} />
+      <Tile label="Highest mileage this week" value={maxRunner && maxRunner.km > 0 ? <>{fmtKm(maxRunner.km)}<span className="u">km</span></> : '–'} sub={maxRunner && maxRunner.km > 0 ? maxRunner.runner.name : 'No mileage logged this week'} />
+      <Tile label="Fastest 5K" value={best5 ? fmtT(best5.total) : '–'} sub={best5 ? `${fmtDay(best5.trial_date)} · ${fmtT(best5.total / 5)} /km` : `No 5K time trial for ${runner?.name ?? 'selected runner'}`} />
+      <Tile label="Fastest 10K" value={best10 ? fmtT(best10.total) : '–'} sub={best10 ? `${fmtDay(best10.trial_date)} · ${fmtT(best10.total / 10)} /km` : `No 10K time trial for ${runner?.name ?? 'selected runner'}`} />
     </section>
   );
+}
+
+function addWeek(week: string, amount: number) {
+  return addDays(week, amount * 7);
 }

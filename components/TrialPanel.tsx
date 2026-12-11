@@ -27,17 +27,6 @@ export default function TrialPanel({ c, sel, setSel, canWrite, confirm, onRemove
       </div>
       {runner && (
         <div className="ctrls">
-          <select
-            aria-label="Runner"
-            value={runner.id}
-            onChange={(e) => setSel({ runnerId: e.target.value, dist: sel.dist, trialId: null })}
-          >
-            {c.runners.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
           <div className="seg" role="group" aria-label="Distance">
             {([5, 10] as Dist[]).map((d) => (
               <button key={d} aria-pressed={sel.dist === d} onClick={() => setSel({ ...sel, dist: d, trialId: null })}>

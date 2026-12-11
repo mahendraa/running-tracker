@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { addDays, fmtDay, fmtKm, fmtT, isIso, parseTime, weekOf } from '@/lib/format';
+import { fmtDay, fmtKm, fmtT, isIso, parseTime } from '@/lib/format';
 import type { Dist, Profile, Runner, Sel, TrialX } from '@/lib/types';
 
 export type Done = (message: string, sel?: Sel) => void;
@@ -79,95 +79,49 @@ export function RunnerForm({ onDone, onClose }: { onDone: Done; onClose: () => v
 /* ----------------------------------------------------------------- mileage */
 
 export function MileageForm({
-  runners,
-  defaultRunnerId,
+  runner,
   today,
+  initialDate,
+  initialKm,
   onDone,
   onClose,
 }: {
-  runners: Runner[];
-  defaultRunnerId: string;
+  runner: Runner;
   today: string;
+  initialDate: string;
+  initialKm?: number;
   onDone: Done;
   onClose: () => void;
 }) {
-  const [rid, setRid] = useState(defaultRunnerId);
-  const [date, setDate] = useState(today);
-  const [km, setKm] = useState('');
-  const [add, setAdd] = useState(true);
-  const [existing, setExisting] = useState<number | null | undefined>(undefined); // undefined = loading
+  const [date, setDate] = useState(initialDate);
+  const [km, setKm] = useState(initialKm == null ? '' : String(initialKm));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const ws = isIso(date) ? weekOf(date) : null;
-
-  useEffect(() => {
-    if (!ws) {
-      setExisting(null);
-      return;
-    }
-    let cancelled = false;
-    setExisting(undefined);
-    createClient()
-      .from('weekly_mileage')
-      .select('km')
-      .eq('runner_id', rid)
-      .eq('week_start', ws)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setExisting(data ? Number(data.km) : null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [rid, ws]);
-
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const v = parseFloat(km);
-    if (!ws) return setErr('Pick a date in the week.');
-    if (!(v >= 0 && v <= 400)) return setErr('Enter kilometres between 0 and 400.');
-    if (existing === undefined) return setErr('Checking the week’s existing total. Try again in a moment.');
-    const total = Math.round((existing != null && add ? existing + v : v) * 10) / 10;
-    if (total > 400) return setErr('A week cannot total more than 400 km.');
+    const value = Number(km);
+    if (!isIso(date) || date > today) return setErr('Choose a valid date up to today.');
+    if (!(value >= 0 && value <= 100)) return setErr('Enter kilometres between 0 and 100.');
     setBusy(true);
-    const { error } = await createClient()
-      .from('weekly_mileage')
-      .upsert({ runner_id: rid, week_start: ws, km: total, updated_at: new Date().toISOString() }, { onConflict: 'runner_id,week_start' });
+    const { error } = await createClient().from('daily_mileage').upsert(
+      { runner_id: runner.id, mileage_date: date, km: Math.round(value * 10) / 10, updated_at: new Date().toISOString() },
+      { onConflict: 'runner_id,mileage_date' },
+    );
     setBusy(false);
     if (error) return setErr(friendly(error.message));
-    const name = runners.find((r) => r.id === rid)?.name ?? 'Runner';
-    onDone(`${fmtKm(total)} km saved for ${name}, week of ${fmtDay(ws)}`, { runnerId: rid, dist: 5, trialId: null });
+    onDone(`${fmtKm(value)} km saved for ${runner.name} on ${fmtDay(date)}`, { runnerId: runner.id, dist: 5, trialId: null });
   }
 
   return (
-    <Modal title="Log weekly mileage" onClose={onClose}>
+    <Modal title={initialKm == null ? 'Log daily mileage' : 'Edit daily mileage'} onClose={onClose}>
       <form onSubmit={submit}>
-        <label htmlFor="wk-runner">Runner</label>
-        <select id="wk-runner" value={rid} onChange={(e) => setRid(e.target.value)}>
-          {runners.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="wk-week">Any date in the week</label>
-        <input id="wk-week" type="date" value={date} max={addDays(weekOf(today), 6)} onChange={(e) => setDate(e.target.value)} />
-        <p className="hint">
-          {ws
-            ? `Week of ${fmtDay(ws)} – ${fmtDay(addDays(ws, 6))} · ${
-                existing === undefined ? 'checking…' : existing != null ? `${fmtKm(existing)} km logged so far` : 'nothing logged yet'
-              }`
-            : 'Pick a date.'}
-        </p>
-        <label htmlFor="wk-km">Kilometres</label>
-        <input id="wk-km" type="number" min={0} max={400} step={0.1} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} required />
-        {existing != null && (
-          <label className="chk" htmlFor="wk-add">
-            <input id="wk-add" type="checkbox" checked={add} onChange={(e) => setAdd(e.target.checked)} />
-            Add to the km already logged for this week
-          </label>
-        )}
+        <label htmlFor="daily-runner">Runner</label>
+        <input id="daily-runner" type="text" value={runner.name} readOnly />
+        <label htmlFor="daily-date">Date</label>
+        <input id="daily-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
+        <label htmlFor="daily-km">Kilometres</label>
+        <input id="daily-km" type="number" min={0} max={100} step={0.1} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} required />
         <p className="err" role="alert">{err}</p>
         <Buttons ok="Save mileage" busy={busy} onClose={onClose} />
       </form>

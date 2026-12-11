@@ -6,23 +6,29 @@ import { createClient } from '@/lib/supabase/client';
 import { toCsv, downloadText } from '@/lib/csv';
 import { fmtT, todayLocal } from '@/lib/format';
 import { compute, resolveSel } from '@/lib/stats';
-import type { Profile, Runner, Sel, Trial, WeekRow } from '@/lib/types';
+import type { DayMileage, Profile, Runner, Sel, Trial, WeekRow } from '@/lib/types';
 import { TipProvider } from './Tip';
 import Tiles from './Tiles';
 import MileageGrid from './MileageGrid';
+import type { MileageView } from './MileageGrid';
+import MileageChart from './MileageChart';
 import TrialPanel from './TrialPanel';
 import Roster from './Roster';
 import { HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'trial' | 'heart-rate' | 'settings';
-type Props = { profile: Profile; runners: Runner[]; weeks: WeekRow[]; trials: Trial[]; today: string };
+type Props = { profile: Profile; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
 
-export default function Dashboard({ profile, runners, weeks, trials, today: serverToday }: Props) {
+export default function Dashboard({ profile, runners, weeks, daily, trials, today: serverToday }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [today, setToday] = useState(serverToday);
-  const [sel, setSel] = useState<Sel>({ runnerId: null, dist: 5, trialId: null });
+  const [sel, setSel] = useState<Sel>(() => ({ runnerId: runners.find((r) => r.user_id === profile.id)?.id ?? runners[0]?.id ?? null, dist: 5, trialId: null }));
   const [modal, setModal] = useState<Modal>(null);
+  const [mileageDate, setMileageDate] = useState(serverToday);
+  const [mileageKm, setMileageKm] = useState<number | undefined>();
+  const [mileageView, setMileageView] = useState<MileageView>('week');
+  const [mileageAnchor, setMileageAnchor] = useState(serverToday);
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -43,13 +49,13 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
   const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
 
   const isCoach = profile.role === 'coach';
-  const mine = c.runners.find((r) => r.user_id === profile.id);
+  const selectedRunner = c.runners.find((r) => r.id === eff.runnerId);
   const canWrite = useCallback(
     (rid: string) => isCoach || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
     [isCoach, c.runners, profile.id],
   );
   const writable = c.runners.filter((r) => canWrite(r.id));
-  const firstWritable = (writable.find((r) => r.id === eff.runnerId) ?? writable[0])?.id;
+  const selectedWritable = selectedRunner && canWrite(selectedRunner.id) ? selectedRunner : undefined;
 
   const refresh = () => startTransition(() => router.refresh());
   const closeModal = useCallback(() => setModal(null), []);
@@ -62,7 +68,12 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
 
   function selectRunner(id: string) {
     setSel({ runnerId: id, dist: eff.dist, trialId: null });
-    document.getElementById('trial')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function openMileage(date = today, km?: number) {
+    setMileageDate(date);
+    setMileageKm(km);
+    setModal('mileage');
   }
 
   async function remove(kind: 'trial' | 'runner', id: string) {
@@ -131,9 +142,9 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
             <p className="sub">Weekly mileage and 5K / 10K time-trial splits for every runner</p>
           </div>
           <div className="actions">
-            {writable.length > 0 && (
+            {selectedWritable && (
               <>
-                <button className="btn" onClick={() => setModal('mileage')}>
+                <button className="btn" onClick={() => openMileage()}>
                   Log mileage
                 </button>
                 <button className="btn" onClick={() => setModal('trial')}>
@@ -148,6 +159,17 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
             )}
           </div>
         </header>
+
+        {c.runners.length > 0 && (
+          <nav className="runner-picker" aria-label="Choose runner">
+            <span className="muted small">Runner</span>
+            {c.runners.map((runner) => (
+              <button key={runner.id} type="button" className={`btn runner-tab${eff.runnerId === runner.id ? ' active' : ''}`} aria-pressed={eff.runnerId === runner.id} onClick={() => selectRunner(runner.id)}>
+                {runner.name}{runner.user_id === profile.id ? ' · You' : ''}
+              </button>
+            ))}
+          </nav>
+        )}
 
         <div className="status">
           <span className="who">
@@ -173,8 +195,9 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
           <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
         )}
 
-        <Tiles c={c} profile={profile} mine={mine} />
-        <MileageGrid c={c} onSelect={selectRunner} />
+        <Tiles c={c} profile={profile} runner={selectedRunner} daily={daily} today={today} />
+        <MileageChart runner={selectedRunner} entries={daily} view={mileageView} anchor={mileageAnchor} />
+        <MileageGrid runner={selectedRunner} entries={daily} legacyWeeks={weeks} today={today} view={mileageView} setView={setMileageView} anchor={mileageAnchor} setAnchor={setMileageAnchor} canEdit={!!selectedWritable} onEdit={openMileage} />
         <TrialPanel
           c={c}
           sel={eff}
@@ -206,11 +229,11 @@ export default function Dashboard({ profile, runners, weeks, trials, today: serv
       </div>
 
       {modal === 'runner' && <RunnerForm onDone={done} onClose={closeModal} />}
-      {modal === 'mileage' && firstWritable && (
-        <MileageForm runners={writable} defaultRunnerId={firstWritable} today={today} onDone={done} onClose={closeModal} />
+      {modal === 'mileage' && selectedWritable && (
+        <MileageForm runner={selectedWritable} today={today} initialDate={mileageDate} initialKm={mileageKm} onDone={done} onClose={closeModal} />
       )}
-      {modal === 'trial' && firstWritable && (
-        <TrialForm runners={writable} defaultRunnerId={firstWritable} defaultDist={eff.dist} today={today} onDone={done} onClose={closeModal} />
+      {modal === 'trial' && selectedWritable && (
+        <TrialForm runners={[selectedWritable]} defaultRunnerId={selectedWritable.id} defaultDist={eff.dist} today={today} onDone={done} onClose={closeModal} />
       )}
       {modal === 'settings' && <SettingsForm profile={profile} onDone={done} onClose={closeModal} />}
       {modal === 'heart-rate' && eff.trialId && c.trials.find((t) => t.id === eff.trialId) && (

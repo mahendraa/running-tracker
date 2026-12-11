@@ -21,6 +21,13 @@ export type WeekRow = {
   km: number;
 };
 
+export type DayMileage = {
+  runner_id: string;
+  mileage_date: string; // YYYY-MM-DD
+  km: number;
+  updated_at?: string;
+};
+
 export type Trial = {
   id: string;
   runner_id: string;
