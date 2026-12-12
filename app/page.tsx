@@ -6,6 +6,21 @@ import Dashboard from '@/components/Dashboard';
 
 export const dynamic = 'force-dynamic';
 
+async function loadDailyMileage(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const rows: DayMileage[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('daily_mileage')
+      .select('runner_id, mileage_date, km, updated_at')
+      .order('mileage_date')
+      .range(from, from + 999);
+    if (error) return { data: null, error };
+    const page = (data ?? []) as DayMileage[];
+    rows.push(...page);
+    if (page.length < 1000) return { data: rows, error: null };
+  }
+}
+
 export default async function Page() {
   const supabase = await createClient();
   const {
@@ -20,7 +35,7 @@ export default async function Page() {
     supabase.from('profiles').select('id, display_name, role, weekly_target_km').eq('id', user.id).maybeSingle(),
     supabase.from('runners').select('id, name, user_id, created_at').order('created_at'),
     supabase.from('weekly_mileage').select('runner_id, week_start, km').gte('week_start', since),
-    supabase.from('daily_mileage').select('runner_id, mileage_date, km, updated_at').gte('mileage_date', since).order('mileage_date'),
+    loadDailyMileage(supabase),
     supabase
       .from('time_trials')
       .select('id, runner_id, trial_date, distance_km, splits_sec, avg_heart_rate, max_heart_rate')

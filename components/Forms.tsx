@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { fmtDay, fmtKm, fmtT, isIso, parseTime } from '@/lib/format';
+import { fmtDate, fmtDay, fmtKm, fmtT, isIso, parseTime } from '@/lib/format';
+import { prepareGarminImport, readGarminActivities, type GarminActivity, type GarminUnit } from '@/lib/garmin-csv';
 import type { Dist, Profile, Runner, Sel, TrialX } from '@/lib/types';
 
 export type Done = (message: string, sel?: Sel) => void;
@@ -32,13 +33,13 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-function Buttons({ ok, busy, onClose }: { ok: string; busy: boolean; onClose: () => void }) {
+function Buttons({ ok, busy, onClose, disabled = false }: { ok: string; busy: boolean; onClose: () => void; disabled?: boolean }) {
   return (
     <div className="row">
       <button type="button" className="btn ghost" onClick={onClose}>
         Cancel
       </button>
-      <button type="submit" className="btn" disabled={busy}>
+      <button type="submit" className="btn" disabled={busy || disabled}>
         {busy ? 'Saving…' : ok}
       </button>
     </div>
@@ -71,6 +72,133 @@ export function RunnerForm({ onDone, onClose }: { onDone: Done; onClose: () => v
         <p className="hint">Runners without an account are logged by a coach. Anyone who signs up gets their own runner automatically.</p>
         <p className="err" role="alert">{err}</p>
         <Buttons ok="Add runner" busy={busy} onClose={onClose} />
+      </form>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------- Garmin CSV import */
+
+export function GarminImportForm({ runner, onDone, onClose }: { runner: Runner; onDone: Done; onClose: () => void }) {
+  const [activities, setActivities] = useState<GarminActivity[] | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [unit, setUnit] = useState<GarminUnit>('km');
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [existing, setExisting] = useState<Record<string, number> | null>(null);
+  const [error, setError] = useState('');
+  const [lookupError, setLookupError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const preview = useMemo(() => activities ? prepareGarminImport(activities, unit) : null, [activities, unit]);
+
+  useEffect(() => {
+    if (!preview?.days.length) {
+      setExisting({});
+      return;
+    }
+    let cancelled = false;
+    setExisting(null);
+    setLookupError('');
+    createClient().from('daily_mileage').select('mileage_date, km').eq('runner_id', runner.id).in('mileage_date', preview.days.map((d) => d.date))
+      .then(({ data, error: fetchError }) => {
+        if (cancelled) return;
+        if (fetchError) {
+          setLookupError(friendly(fetchError.message));
+          setExisting({});
+          return;
+        }
+        setExisting(Object.fromEntries((data ?? []).map((row) => [row.mileage_date, Number(row.km)])));
+      });
+    return () => { cancelled = true; };
+  }, [preview, runner.id]);
+
+  async function chooseFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setLookupError('');
+    try {
+      setActivities(readGarminActivities(await file.text()));
+      setFileName(file.name);
+    } catch (cause) {
+      setActivities(null);
+      setExisting({});
+      setFileName('');
+      setError(cause instanceof Error ? cause.message : 'Could not read this CSV file.');
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!preview || !existing) return setError('Choose a valid CSV and wait for the preview to finish.');
+    if (lookupError) return setError(`Could not check existing mileage: ${lookupError}`);
+    const importing = preview.days.filter((day) => replaceExisting || existing[day.date] == null);
+    if (!importing.length) return setError('Every activity date already has mileage. Enable replacement to import these dates.');
+    setBusy(true);
+    const { error: saveError } = await createClient().from('daily_mileage').upsert(
+      importing.map((day) => ({ runner_id: runner.id, mileage_date: day.date, km: day.km, updated_at: new Date().toISOString() })),
+      { onConflict: 'runner_id,mileage_date' },
+    );
+    setBusy(false);
+    if (saveError) return setError(friendly(saveError.message));
+    const replaced = importing.filter((day) => existing[day.date] != null).length;
+    onDone(`Imported ${importing.length} days for ${runner.name}${replaced ? `, replaced ${replaced} existing entries` : ''}`, { runnerId: runner.id, dist: 5, trialId: null });
+  }
+
+  const skippedDates = preview && existing ? preview.days.filter((day) => existing[day.date] != null && !replaceExisting).length : 0;
+  const importingCount = preview && existing ? preview.days.length - skippedDates : 0;
+
+  return (
+    <Modal title="Import Garmin activities" onClose={onClose}>
+      <form onSubmit={submit}>
+        <label htmlFor="garmin-runner">Runner</label>
+        <input id="garmin-runner" type="text" value={runner.name} readOnly />
+        <label htmlFor="garmin-file">Garmin Activities CSV</label>
+        <input id="garmin-file" type="file" accept=".csv,text/csv" onChange={chooseFile} />
+        {fileName && <p className="hint">Selected file: {fileName}</p>}
+        <label htmlFor="garmin-unit">Distance unit in this file</label>
+        <select id="garmin-unit" value={unit} onChange={(e) => setUnit(e.target.value as GarminUnit)}>
+          <option value="km">Kilometres (km)</option>
+          <option value="mi">Miles (mi)</option>
+        </select>
+        {preview && (
+          <>
+            <p className="hint import-summary">
+              {preview.runningActivities} running activities across {preview.days.length} dates
+              {preview.skippedActivities ? ` · ${preview.skippedActivities} non-running activities skipped` : ''}
+              {preview.invalidActivities ? ` · ${preview.invalidActivities} invalid running rows skipped` : ''}
+              {existing === null ? ' · checking saved dates…' : ''}
+            </p>
+            {preview.days.length > 0 && (
+              <div className="import-preview scroll">
+                <table>
+                  <thead><tr><th>Date</th><th>Runs</th><th>CSV total</th><th>Existing</th><th>Result</th></tr></thead>
+                  <tbody>
+                    {preview.days.map((day) => {
+                      const saved = existing?.[day.date];
+                      const conflict = saved != null;
+                      return <tr key={day.date}>
+                        <td>{fmtDate(day.date)}</td>
+                        <td>{day.activities}</td>
+                        <td>{fmtKm(day.km)} km</td>
+                        <td>{saved == null ? '—' : `${fmtKm(saved)} km`}</td>
+                        <td>{existing === null ? 'Checking' : conflict ? (replaceExisting ? 'Replace' : 'Skip') : 'Import'}</td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {skippedDates > 0 && <label className="chk" htmlFor="garmin-replace">
+              <input id="garmin-replace" type="checkbox" checked={replaceExisting} onChange={(e) => setReplaceExisting(e.target.checked)} />
+              Replace existing mileage on matching dates ({skippedDates})
+            </label>}
+            <p className="hint">Daily totals are rounded to the nearest 0.1 km. Dates with existing entries are skipped unless you choose replacement.</p>
+          </>
+        )}
+        {lookupError && <p className="err" role="alert">Could not check existing mileage: {lookupError}</p>}
+        {error && <p className="err" role="alert">{error}</p>}
+        <Buttons ok={`Import ${importingCount} day${importingCount === 1 ? '' : 's'}`} busy={busy} disabled={!preview || existing === null || !existing || !!lookupError || importingCount === 0} onClose={onClose} />
       </form>
     </Modal>
   );

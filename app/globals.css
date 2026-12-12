@@ -71,6 +71,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 select, input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], textarea {
   background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0;
 }
+input[type=file] { width: 100%; min-width: 0; font: inherit; color: var(--ink); }
 .ctrls select { width: auto; max-width: 100%; }
 .seg { display: inline-flex; background: var(--wash); border-radius: 7px; padding: 2px; }
 .seg button { background: none; border: 0; border-radius: 5px; padding: 5px 14px; font-weight: 600; font-size: 13px; color: var(--ink-2); cursor: pointer; }
@@ -108,6 +109,10 @@ select, input[type=text], input[type=email], input[type=password], input[type=nu
 .daily-row.unlogged > b { color: var(--ink-2); font-weight: 400; }
 .daily-row.future { opacity: .5; }
 .legacy-mileage { margin-top: 10px; color: var(--ink-2); font-size: 12.5px; }
+.import-summary { margin-top: 10px !important; }
+.import-preview { max-height: 260px; margin-top: 10px; border: 1px solid var(--grid); border-radius: 7px; }
+.import-preview table { min-width: 460px; }
+.import-preview th, .import-preview td { padding-left: 10px; }
 .mileage-chart-scroll { overflow-x: auto; }
 .mileage-chart { display: block; width: auto; max-width: none; height: 220px; }
 .mileage-gridline { stroke: var(--grid); stroke-width: 1; }

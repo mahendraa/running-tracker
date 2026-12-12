@@ -14,9 +14,9 @@ import type { MileageView } from './MileageGrid';
 import MileageChart from './MileageChart';
 import TrialPanel from './TrialPanel';
 import Roster from './Roster';
-import { HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
+import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
-type Modal = null | 'runner' | 'mileage' | 'trial' | 'heart-rate' | 'settings';
+type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
 type Props = { profile: Profile; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
 
 export default function Dashboard({ profile, runners, weeks, daily, trials, today: serverToday }: Props) {
@@ -147,6 +147,9 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
                 <button className="btn" onClick={() => openMileage()}>
                   Log mileage
                 </button>
+                <button className="btn ghost" onClick={() => setModal('garmin-import')}>
+                  Import Garmin CSV
+                </button>
                 <button className="btn" onClick={() => setModal('trial')}>
                   Add time trial
                 </button>
@@ -231,6 +234,9 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
       {modal === 'runner' && <RunnerForm onDone={done} onClose={closeModal} />}
       {modal === 'mileage' && selectedWritable && (
         <MileageForm runner={selectedWritable} today={today} initialDate={mileageDate} initialKm={mileageKm} onDone={done} onClose={closeModal} />
+      )}
+      {modal === 'garmin-import' && selectedWritable && (
+        <GarminImportForm runner={selectedWritable} onDone={done} onClose={closeModal} />
       )}
       {modal === 'trial' && selectedWritable && (
         <TrialForm runners={[selectedWritable]} defaultRunnerId={selectedWritable.id} defaultDist={eff.dist} today={today} onDone={done} onClose={closeModal} />
