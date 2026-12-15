@@ -14,6 +14,7 @@ import type { MileageView } from './MileageGrid';
 import MileageChart from './MileageChart';
 import TrialPanel from './TrialPanel';
 import Roster from './Roster';
+import AllMembersView from './AllMembersView';
 import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
@@ -29,6 +30,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
   const [mileageAnchor, setMileageAnchor] = useState(serverToday);
+  const [dashboardView, setDashboardView] = useState<'runner' | 'all'>('runner');
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -142,7 +144,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
             <p className="sub">Weekly mileage and 5K / 10K time-trial splits for every runner</p>
           </div>
           <div className="actions">
-            {selectedWritable && (
+            {dashboardView === 'runner' && selectedWritable && (
               <>
                 <button className="btn" onClick={() => openMileage()}>
                   Log mileage
@@ -164,6 +166,13 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
         </header>
 
         {c.runners.length > 0 && (
+          <nav className="dashboard-tabs" aria-label="Dashboard view">
+            <button type="button" className={`dashboard-tab${dashboardView === 'runner' ? ' active' : ''}`} aria-pressed={dashboardView === 'runner'} onClick={() => setDashboardView('runner')}>Runner detail</button>
+            <button type="button" className={`dashboard-tab${dashboardView === 'all' ? ' active' : ''}`} aria-pressed={dashboardView === 'all'} onClick={() => setDashboardView('all')}>All members</button>
+          </nav>
+        )}
+
+        {dashboardView === 'runner' && c.runners.length > 0 && (
           <nav className="runner-picker" aria-label="Choose runner">
             <span className="muted small">Runner</span>
             {c.runners.map((runner) => (
@@ -198,25 +207,31 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
           <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
         )}
 
-        <Tiles c={c} profile={profile} runner={selectedRunner} daily={daily} today={today} />
-        <MileageChart runner={selectedRunner} entries={daily} view={mileageView} anchor={mileageAnchor} />
-        <MileageGrid runner={selectedRunner} entries={daily} legacyWeeks={weeks} today={today} view={mileageView} setView={setMileageView} anchor={mileageAnchor} setAnchor={setMileageAnchor} canEdit={!!selectedWritable} onEdit={openMileage} />
-        <TrialPanel
-          c={c}
-          sel={eff}
-          setSel={setSel}
-          canWrite={canWrite}
-          confirm={confirm}
-          onRemove={(id) => remove('trial', id)}
-          onAdd={() => setModal('trial')}
-          onEditHeartRate={(trialId) => {
-            setSel({ ...eff, trialId });
-            setModal('heart-rate');
-          }}
-        />
-        <Roster c={c} meId={profile.id} isCoach={isCoach} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
+        {dashboardView === 'all' && c.runners.length > 0 ? (
+          <AllMembersView runners={c.runners} entries={daily} legacyWeeks={weeks} trials={c.trials} today={today} />
+        ) : dashboardView === 'runner' && (
+          <>
+            <Tiles c={c} profile={profile} runner={selectedRunner} daily={daily} today={today} />
+            <MileageChart runner={selectedRunner} entries={daily} view={mileageView} anchor={mileageAnchor} />
+            <MileageGrid runner={selectedRunner} entries={daily} legacyWeeks={weeks} today={today} view={mileageView} setView={setMileageView} anchor={mileageAnchor} setAnchor={setMileageAnchor} canEdit={!!selectedWritable} onEdit={openMileage} />
+            <TrialPanel
+              c={c}
+              sel={eff}
+              setSel={setSel}
+              canWrite={canWrite}
+              confirm={confirm}
+              onRemove={(id) => remove('trial', id)}
+              onAdd={() => setModal('trial')}
+              onEditHeartRate={(trialId) => {
+                setSel({ ...eff, trialId });
+                setModal('heart-rate');
+              }}
+            />
+            <Roster c={c} meId={profile.id} isCoach={isCoach} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
+          </>
+        )}
 
-        {c.runners.length > 0 && (
+        {dashboardView === 'runner' && c.runners.length > 0 && (
           <div className="foot">
             <span className="muted small">Export all data as CSV for spreadsheets.</span>
             <span className="actions">
