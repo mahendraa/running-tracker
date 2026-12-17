@@ -1,0 +1,240 @@
+'use client';
+
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { todayLocal } from '@/lib/format';
+import { createClient } from '@/lib/supabase/client';
+
+type WorkoutSection = {
+  title: string;
+  text?: string;
+  items?: string[];
+  tone?: 'safety' | 'gear' | 'plan';
+};
+
+type Workout = {
+  id: string;
+  title: string;
+  date: string;
+  kind: string;
+  location: string;
+  reportAt: string;
+  startAt: string;
+  finishAt: string;
+  sections: WorkoutSection[];
+};
+
+type Draft = Omit<Workout, 'id' | 'sections'> & { instructions: string };
+type WorkoutRow = {
+  id: string;
+  title: string;
+  workout_date: string;
+  kind: string;
+  location: string;
+  report_at: string;
+  start_at: string;
+  finish_at: string;
+  instructions: string;
+};
+
+function dateLabel(iso: string, options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) {
+  return new Intl.DateTimeFormat('en-IN', options).format(new Date(`${iso}T12:00:00`));
+}
+
+function instructionsOf(workout: Workout) {
+  return workout.sections.map((section) => [section.title, section.text, ...(section.items ?? []).map((item) => `- ${item}`)].filter(Boolean).join('\n')).join('\n\n');
+}
+
+function draftFrom(workout?: Workout): Draft {
+  return workout ? { title: workout.title, date: workout.date, kind: workout.kind, location: workout.location, reportAt: workout.reportAt, startAt: workout.startAt, finishAt: workout.finishAt, instructions: instructionsOf(workout) } : {
+    title: '', date: todayLocal(), kind: 'Run', location: '', reportAt: '', startAt: '', finishAt: '', instructions: '',
+  };
+}
+
+function sectionsFromInstructions(instructions: string): WorkoutSection[] {
+  return instructions.split(/\n\s*\n/).map((block, index) => {
+    const [first, ...rest] = block.split('\n');
+    const title = first?.trim() || `Instructions ${index + 1}`;
+    const lines = rest.length ? rest : [first ?? ''];
+    const items = lines.filter((line) => line.trim().startsWith('- ')).map((line) => line.trim().slice(2));
+    const text = lines.filter((line) => !line.trim().startsWith('- ')).join(' ').trim();
+    return { title, text: text || undefined, items: items.length ? items : undefined };
+  }).filter((section) => section.text || section.items?.length);
+}
+
+function workoutFromRow(row: WorkoutRow): Workout {
+  return {
+    id: row.id,
+    title: row.title,
+    date: row.workout_date,
+    kind: row.kind,
+    location: row.location,
+    reportAt: row.report_at,
+    startAt: row.start_at,
+    finishAt: row.finish_at,
+    sections: sectionsFromInstructions(row.instructions),
+  };
+}
+
+export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const today = todayLocal();
+
+  useEffect(() => {
+    let active = true;
+    async function loadWorkouts() {
+      const { data, error } = await createClient().from('workouts').select('*').order('workout_date', { ascending: false }).order('created_at', { ascending: false });
+      if (!active) return;
+      if (error) setLoadError(`Could not load workouts: ${error.message}. Apply the team-workouts SQL migration in Supabase, then try again.`);
+      else {
+        const loaded = ((data ?? []) as WorkoutRow[]).map(workoutFromRow);
+        setWorkouts(loaded);
+        setSelectedId((current) => current || loaded[0]?.id || '');
+      }
+      setLoading(false);
+    }
+    void loadWorkouts();
+    return () => { active = false; };
+  }, []);
+  const visibleWorkouts = useMemo(() => workouts
+    .filter((workout) => filter === 'all' || (filter === 'upcoming' ? workout.date >= today : workout.date < today))
+    .sort((a, b) => b.date.localeCompare(a.date)), [filter, today, workouts]);
+  const selected = visibleWorkouts.find((workout) => workout.id === selectedId) ?? visibleWorkouts[0];
+
+  function openEditor(workout?: Workout) {
+    setEditingId(workout?.id ?? null);
+    setDraft(draftFrom(workout));
+  }
+
+  async function saveWorkout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || saving) return;
+    setSaving(true);
+    setLoadError('');
+    const supabase = createClient();
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) {
+      setLoadError('Your session expired. Sign in again to publish this workout.');
+      setSaving(false);
+      return;
+    }
+    const row = {
+      title: draft.title.trim(),
+      workout_date: draft.date,
+      kind: draft.kind.trim(),
+      location: draft.location.trim(),
+      report_at: draft.reportAt.trim(),
+      start_at: draft.startAt.trim(),
+      finish_at: draft.finishAt.trim(),
+      instructions: draft.instructions.trim(),
+      updated_at: new Date().toISOString(),
+    };
+    const result = editingId
+      ? await supabase.from('workouts').update(row).eq('id', editingId).select('*').single()
+      : await supabase.from('workouts').insert({ ...row, created_by: authData.user.id }).select('*').single();
+    if (result.error) {
+      setLoadError(`Could not ${editingId ? 'update' : 'publish'} workout: ${result.error.message}`);
+      setSaving(false);
+      return;
+    }
+    const updated = workoutFromRow(result.data as WorkoutRow);
+    setWorkouts((current) => editingId ? current.map((workout) => workout.id === editingId ? updated : workout) : [updated, ...current]);
+    setSelectedId(updated.id);
+    setFilter('all');
+    setDraft(null);
+    setSavedNote(editingId ? 'Workout updated for the team.' : 'Workout published for the team.');
+    window.setTimeout(() => setSavedNote(''), 4500);
+    setSaving(false);
+  }
+
+  return (
+    <section className="workouts-view" aria-label="Team workouts">
+      {loadError && <div className="banner err" role="alert">{loadError}</div>}
+      {savedNote && <div className="banner workout-saved-note" role="status">{savedNote}</div>}
+
+      <div className="card workouts-toolbar">
+        <div>
+          <h2>Team workouts</h2>
+          <p>Coach-published plans and instructions for the whole team.</p>
+        </div>
+        {isCoach && <button type="button" className="btn" onClick={() => openEditor()} disabled={loading}>Publish workout</button>}
+      </div>
+
+      <div className="workout-filters" role="group" aria-label="Filter workouts">
+        {([['all', 'All posts'], ['upcoming', 'Upcoming'], ['past', 'Past']] as const).map(([value, label]) => (
+          <button key={value} type="button" className={`workout-filter${filter === value ? ' active' : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+        ))}
+      </div>
+
+      <div className="workouts-layout">
+        <nav className="card workout-list" aria-label="Workout posts">
+          {loading ? <p className="workout-empty muted">Loading workouts…</p> : visibleWorkouts.length ? visibleWorkouts.map((workout) => (
+            <button key={workout.id} type="button" className={`workout-list-item${selected?.id === workout.id ? ' active' : ''}`} aria-current={selected?.id === workout.id ? 'true' : undefined} onClick={() => setSelectedId(workout.id)}>
+              <span className="workout-kind">{workout.kind}</span>
+              <b>{workout.title}</b>
+              <span className="muted small">{dateLabel(workout.date, { weekday: 'short', day: 'numeric', month: 'short' })} · {workout.location}</span>
+            </button>
+          )) : <p className="workout-empty muted">No workouts here yet. Coaches can publish the first plan.</p>}
+        </nav>
+
+        {selected ? (
+          <article className="card workout-detail">
+            <header className="workout-detail-header">
+              <div>
+                <span className="workout-kind">{selected.kind}</span>
+                <h2>{selected.title}</h2>
+                <p className="workout-date">{dateLabel(selected.date)}</p>
+              </div>
+              {isCoach && <button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button>}
+            </header>
+            <div className="workout-facts">
+              <div><span>Location</span><b>{selected.location || 'Not specified'}</b></div>
+              <div><span>Report</span><b>{selected.reportAt || 'Not specified'}</b></div>
+              <div><span>Start</span><b>{selected.startAt || 'Not specified'}</b></div>
+              <div><span>Finish</span><b>{selected.finishAt || 'Not specified'}</b></div>
+            </div>
+            <div className="workout-sections">
+              {selected.sections.map((section, index) => (
+                <section key={`${selected.id}-${index}`} className={`workout-section${section.tone ? ` ${section.tone}` : ''}`}>
+                  <h3>{section.title}</h3>
+                  {section.text && <p>{section.text}</p>}
+                  {section.items && <ul>{section.items.map((item) => <li key={item}>{item}</li>)}</ul>}
+                </section>
+              ))}
+            </div>
+            <p className="workout-visible-note">Visible to all team members</p>
+          </article>
+        ) : (
+          <div className="card workout-detail workout-empty-detail">Choose a workout to view the full plan.</div>
+        )}
+      </div>
+
+      {draft && (
+        <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraft(null); }}>
+          <form className="sheet workout-editor" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" onSubmit={saveWorkout}>
+            <h2 id="workout-editor-title">{editingId ? 'Edit workout' : 'Publish workout'}</h2>
+            <p className="hint">Published workouts are visible to every signed-in team member.</p>
+            <div className="workout-form-grid">
+              <div className="workout-form-wide"><label htmlFor="workout-title">Workout title</label><input id="workout-title" required maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="For example, 4 x 4 Norwegian speed run" /></div>
+              <div><label htmlFor="workout-date">Date</label><input id="workout-date" required type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></div>
+              <div><label htmlFor="workout-kind">Workout type</label><input id="workout-kind" required maxLength={40} value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value })} placeholder="Speed workout, Easy run..." /></div>
+              <div className="workout-form-wide"><label htmlFor="workout-location">Location</label><input id="workout-location" maxLength={120} value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="Meeting point or route" /></div>
+              <div><label htmlFor="workout-report">Reporting time</label><input id="workout-report" maxLength={40} value={draft.reportAt} onChange={(event) => setDraft({ ...draft, reportAt: event.target.value })} placeholder="5:40 AM" /></div>
+              <div><label htmlFor="workout-start">Start time</label><input id="workout-start" maxLength={40} value={draft.startAt} onChange={(event) => setDraft({ ...draft, startAt: event.target.value })} placeholder="5:45 AM sharp" /></div>
+              <div><label htmlFor="workout-finish">Finish time</label><input id="workout-finish" maxLength={40} value={draft.finishAt} onChange={(event) => setDraft({ ...draft, finishAt: event.target.value })} placeholder="7:00 AM" /></div>
+              <div className="workout-form-wide"><label htmlFor="workout-instructions">Workout plan and instructions</label><textarea id="workout-instructions" required rows={11} value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} placeholder={'Safety notes\nDescribe precautions or who should rest.\n\nMain workout\nList the intervals, pace, or distance.\n- Example step'} /><p className="hint">Separate sections with a blank line. Start list items with a hyphen.</p></div>
+            </div>
+            <div className="row"><button type="button" className="btn ghost" onClick={() => setDraft(null)}>Cancel</button><button type="submit" className="btn" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Publish workout'}</button></div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}

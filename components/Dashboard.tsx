@@ -15,6 +15,7 @@ import MileageChart from './MileageChart';
 import TrialPanel from './TrialPanel';
 import Roster from './Roster';
 import AllMembersView from './AllMembersView';
+import WorkoutsView from './WorkoutsView';
 import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
@@ -30,7 +31,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
   const [mileageAnchor, setMileageAnchor] = useState(serverToday);
-  const [dashboardView, setDashboardView] = useState<'runner' | 'all'>('runner');
+  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts'>('runner');
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -157,7 +158,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
                 </button>
               </>
             )}
-            {isCoach && (
+            {isCoach && dashboardView !== 'workouts' && (
               <button className="btn ghost" onClick={() => setModal('runner')}>
                 Add runner
               </button>
@@ -165,12 +166,13 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
           </div>
         </header>
 
-        {c.runners.length > 0 && (
-          <nav className="dashboard-tabs" aria-label="Dashboard view">
+        <nav className="dashboard-tabs" aria-label="Dashboard view">
+          {c.runners.length > 0 && <>
             <button type="button" className={`dashboard-tab${dashboardView === 'runner' ? ' active' : ''}`} aria-pressed={dashboardView === 'runner'} onClick={() => setDashboardView('runner')}>Runner detail</button>
             <button type="button" className={`dashboard-tab${dashboardView === 'all' ? ' active' : ''}`} aria-pressed={dashboardView === 'all'} onClick={() => setDashboardView('all')}>All members</button>
-          </nav>
-        )}
+          </>}
+          <button type="button" className={`dashboard-tab${dashboardView === 'workouts' ? ' active' : ''}`} aria-pressed={dashboardView === 'workouts'} onClick={() => setDashboardView('workouts')}>Workouts</button>
+        </nav>
 
         {dashboardView === 'runner' && c.runners.length > 0 && (
           <nav className="runner-picker" aria-label="Choose runner">
@@ -207,7 +209,9 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
           <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
         )}
 
-        {dashboardView === 'all' && c.runners.length > 0 ? (
+        {dashboardView === 'workouts' ? (
+          <WorkoutsView isCoach={isCoach} />
+        ) : dashboardView === 'all' && c.runners.length > 0 ? (
           <AllMembersView runners={c.runners} entries={daily} legacyWeeks={weeks} trials={c.trials} today={today} />
         ) : dashboardView === 'runner' && (
           <>
