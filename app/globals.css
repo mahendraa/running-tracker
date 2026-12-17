@@ -95,8 +95,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .workout-visible-note { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--grid); color: var(--ink-2); font-size: 12px; }
 .workout-empty { padding: 12px; }
 .workout-empty-detail { color: var(--ink-2); }
-.workout-editor { max-width: 700px; }
-.workout-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.workout-editor { max-width: 700px; max-height: calc(100dvh - 32px); overflow-y: auto; margin: 0; }
+.workout-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .workout-form-wide { grid-column: 1 / -1; }
 .workout-editor textarea { resize: vertical; }
 @media (max-width: 680px) {

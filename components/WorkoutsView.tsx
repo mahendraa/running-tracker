@@ -24,6 +24,7 @@ type Workout = {
 };
 
 type Draft = Omit<Workout, 'id' | 'sections'> & { instructions: string };
+const workoutKinds = ['Core training', 'Strength training', 'Speed run', 'Long run', 'Rest day'] as const;
 type WorkoutRow = {
   id: string;
   title: string;
@@ -44,10 +45,35 @@ function instructionsOf(workout: Workout) {
   return workout.sections.map((section) => [section.title, section.text, ...(section.items ?? []).map((item) => `- ${item}`)].filter(Boolean).join('\n')).join('\n\n');
 }
 
-function draftFrom(workout?: Workout): Draft {
-  return workout ? { title: workout.title, date: workout.date, kind: workout.kind, location: workout.location, reportAt: workout.reportAt, startAt: workout.startAt, finishAt: workout.finishAt, instructions: instructionsOf(workout) } : {
-    title: '', date: todayLocal(), kind: 'Run', location: '', reportAt: '', startAt: '', finishAt: '', instructions: '',
+function templateFromKind(kind: string, date = todayLocal()): Draft {
+  const common = { date, kind, reportAt: '5:40 AM', startAt: '5:45 AM sharp', finishAt: '7:00 AM' };
+  const templates: Record<(typeof workoutKinds)[number], Draft> = {
+    'Core training': {
+      ...common, title: 'Core training', location: 'Mindspace',
+      instructions: 'Before you join\nHave a banana or dates before arriving. Hydrate before the session and hydrate again afterwards.\n\nBring along\n- Exercise mat\n- Resistance band\n- Skipping rope\n- Dumbbells\n- Water and electrolytes\n- Napkin\n\nSession notes\nArrive by 5:40 AM so the team can start at 5:45 AM sharp.',
+    },
+    'Strength training': {
+      ...common, title: 'Strength training', location: 'Mindspace',
+      instructions: 'Mosquito precautions\nCarry mosquito-control measures and prefer full-length clothing.\n\nBring along\n- Dumbbells\n- Yoga or exercise mat\n- Mini resistance band\n- Skipping rope\n- Water and electrolytes\n- Napkin\n\nBefore and after\nHydrate well and have something to eat before arriving. Hydrate again after the session. Arrive by 5:40 AM; we start at 5:45 AM sharp.',
+    },
+    'Speed run': {
+      ...common, title: 'Speed run', location: 'SAI / Poisar Ground / any track',
+      instructions: 'Safety and readiness\nIf you have knee, calf, piriformis, or hip discomfort, walk or rest. Stop immediately if you feel discomfort. Attempt speed only after good sleep; if fasting or returning from a break, run easy or rest. Carry your own hydration and drink while moving.\n\nMain workout\n- 2 km warm-up\n- Repeat 4 times: 4 minutes at S pace, then 3 minutes float\n- 1 km cool-down\nRun continuously without stopping. Keep float pace about 60 seconds per km slower than S pace. Stay in the effort/heart-rate zone prescribed by your coach; ease off if breathless.\n\nRecovery heart rate\nAfter the main run, stop and note your heart rate. Check again after 2 minutes and share the difference with your coach.\n\nDistance guidance\n- Marathon runners: 15 km easy recovery\n- Half-marathon runners: 10 km easy recovery\n- 10K runners: 6 km easy recovery\n- New members: walk and run for 45 minutes\nConfirm or adjust distance guidance for this session before publishing.\n\nFinish\nCool down, stretch, and follow the coach’s breathing and heart-rate instructions.',
+    },
+    'Long run': {
+      ...common, title: 'Easy long run', location: 'Meeting point to be confirmed',
+      instructions: 'Effort and safety\nKeep the run comfortably easy and finish feeling fresh. Carry your own hydration. If you have knee, calf, piriformis, or hip discomfort, walk or rest; stop immediately if discomfort develops.\n\nDistance guidance\n- Marathon runners: 20 km easy\n- Half-marathon runners: 12 km easy\n- 10K runners: 9 km easy\n- New members: walk and run for 35 minutes\nAdjust these example distances to match the coach’s plan and race groups.\n\nAfter the run\n- Complete 5 strides of 50–60 metres, walking back between repetitions\n- Cool down and stretch\n- Record heart rate after the run and again after 2 minutes if requested\n- Complete breathing exercises if prescribed',
+    },
+    'Rest day': {
+      ...common, title: 'Rest day', location: '', reportAt: '', startAt: '', finishAt: '',
+      instructions: 'Recovery\nRest means rest. Sleep as long as you need to recover from the training week.\n\nOptional activity\nIf you feel good, choose gentle non-impact cross-training such as cycling or swimming. Keep it easy and prioritize recovery.',
+    },
   };
+  return templates[kind as (typeof workoutKinds)[number]] ?? templates['Core training'];
+}
+
+function draftFrom(workout?: Workout): Draft {
+  return workout ? { title: workout.title, date: workout.date, kind: workout.kind, location: workout.location, reportAt: workout.reportAt, startAt: workout.startAt, finishAt: workout.finishAt, instructions: instructionsOf(workout) } : templateFromKind('Core training');
 }
 
 function sectionsFromInstructions(instructions: string): WorkoutSection[] {
@@ -111,6 +137,10 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
   function openEditor(workout?: Workout) {
     setEditingId(workout?.id ?? null);
     setDraft(draftFrom(workout));
+  }
+
+  function selectWorkoutKind(kind: string) {
+    setDraft((current) => current ? { ...templateFromKind(kind, current.date), kind } : current);
   }
 
   async function saveWorkout(event: FormEvent<HTMLFormElement>) {
@@ -224,7 +254,7 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
             <div className="workout-form-grid">
               <div className="workout-form-wide"><label htmlFor="workout-title">Workout title</label><input id="workout-title" required maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="For example, 4 x 4 Norwegian speed run" /></div>
               <div><label htmlFor="workout-date">Date</label><input id="workout-date" required type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></div>
-              <div><label htmlFor="workout-kind">Workout type</label><input id="workout-kind" required maxLength={40} value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value })} placeholder="Speed workout, Easy run..." /></div>
+              <div><label htmlFor="workout-kind">Workout type</label><select id="workout-kind" required value={draft.kind} onChange={(event) => selectWorkoutKind(event.target.value)}>{!workoutKinds.includes(draft.kind as (typeof workoutKinds)[number]) && <option value={draft.kind}>{draft.kind} (existing type)</option>}{workoutKinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select><p className="hint">Choosing a type fills in an editable starting plan.</p></div>
               <div className="workout-form-wide"><label htmlFor="workout-location">Location</label><input id="workout-location" maxLength={120} value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} placeholder="Meeting point or route" /></div>
               <div><label htmlFor="workout-report">Reporting time</label><input id="workout-report" maxLength={40} value={draft.reportAt} onChange={(event) => setDraft({ ...draft, reportAt: event.target.value })} placeholder="5:40 AM" /></div>
               <div><label htmlFor="workout-start">Start time</label><input id="workout-start" maxLength={40} value={draft.startAt} onChange={(event) => setDraft({ ...draft, startAt: event.target.value })} placeholder="5:45 AM sharp" /></div>
