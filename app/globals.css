@@ -37,6 +37,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .btn { background: var(--btn); color: var(--btn-ink); border: 1px solid transparent; border-radius: 6px; padding: 8px 14px; font-weight: 600; font-size: 13.5px; cursor: pointer; }
 .btn:hover { filter: brightness(1.08); }
+.btn.danger { background: var(--crit); color: #fff; }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--axis); }
 .btn.ghost:hover { background: var(--wash); filter: none; }
 .btn[disabled] { opacity: .5; cursor: default; }
@@ -95,17 +96,51 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .workout-visible-note { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--grid); color: var(--ink-2); font-size: 12px; }
 .workout-empty { padding: 12px; }
 .workout-empty-detail { color: var(--ink-2); }
+.btn.workout-delete { background: var(--crit); color: #fff; }
 .workout-editor { max-width: 700px; max-height: calc(100dvh - 32px); overflow-y: auto; margin: 0; }
 .workout-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .workout-form-wide { grid-column: 1 / -1; }
 .workout-editor textarea { resize: vertical; }
+.admin-view { display: flex; flex-direction: column; gap: 14px; }
+.admin-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.admin-heading h2 { font-size: 22px; }
+.admin-heading p { color: var(--ink-2); margin-top: 3px; }
+.admin-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.admin-summary .tile { padding: 14px 16px; }
+.admin-summary .t-val { font-size: 26px; }
+.admin-success { color: var(--good); }
+.admin-create-group { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
+.admin-create-group label { flex: 1 1 100%; font-weight: 600; }
+.admin-create-group input { flex: 1 1 220px; width: auto; }
+.admin-group-list .card-h, .admin-members .card-h { margin-bottom: 12px; }
+.admin-group-row { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(190px, 1fr) minmax(150px, auto); align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid var(--grid); }
+.admin-group-name { display: flex; flex-direction: column; gap: 2px; }
+.admin-coach-field { display: grid; gap: 5px; }
+.group-access { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.group-access span { color: var(--good); font-size: 10px; margin-right: 6px; }
+.admin-table { width: 100%; border-collapse: collapse; text-align: left; min-width: 460px; }
+.admin-table th { color: var(--ink-2); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 9px 10px; }
+.admin-table td { padding: 10px; border-top: 1px solid var(--grid); }
+.admin-table th:first-child, .admin-table td:first-child { padding-left: 0; }
+.admin-table select { max-width: 220px; }
+.admin-role { display: inline-flex; background: var(--wash); border-radius: 5px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
+.admin-access-note { color: var(--ink-2); }
 @media (max-width: 680px) {
   .workouts-layout { grid-template-columns: 1fr; }
   .workout-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workout-list-item { min-width: 0; }
   .workout-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .admin-summary { gap: 8px; }
+  .admin-summary .tile { padding: 11px 12px; }
+  .admin-summary .t-val { font-size: 22px; }
+  .admin-group-row { grid-template-columns: 1fr; gap: 8px; }
+  .group-access { padding-bottom: 2px; }
 }
 @media (max-width: 420px) {
+  .admin-summary { grid-template-columns: 1fr; }
+  .admin-summary .tile { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .admin-summary .t-val { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  .admin-summary .t-sub { margin: 0; }
   .workout-list { grid-template-columns: 1fr; }
   .workout-form-grid { grid-template-columns: 1fr; }
   .workout-form-wide { grid-column: auto; }

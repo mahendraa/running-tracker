@@ -32,7 +32,7 @@ export default async function Page() {
   const since = addDays(today, -370);
 
   const [profileRes, runnersRes, weeksRes, dailyRes, trialsRes] = await Promise.all([
-    supabase.from('profiles').select('id, display_name, role, weekly_target_km').eq('id', user.id).maybeSingle(),
+    supabase.from('profiles').select('id, display_name, role, group_id, weekly_target_km').eq('id', user.id).maybeSingle(),
     supabase.from('runners').select('id, name, user_id, created_at').order('created_at'),
     supabase.from('weekly_mileage').select('runner_id, week_start, km').gte('week_start', since),
     loadDailyMileage(supabase),
@@ -60,11 +60,16 @@ export default async function Page() {
         ...profileRes.data,
         weekly_target_km: profileRes.data.weekly_target_km == null ? null : Number(profileRes.data.weekly_target_km),
       }
-    : { id: user.id, display_name: user.email ?? 'You', role: 'runner', weekly_target_km: null };
+    : { id: user.id, display_name: user.email ?? 'You', role: 'runner', group_id: '', weekly_target_km: null };
+
+  const groupRes = profile.group_id
+    ? await supabase.from('groups').select('name').eq('id', profile.group_id).maybeSingle()
+    : { data: null, error: null };
 
   return (
     <Dashboard
       profile={profile}
+      groupName={groupRes.data?.name ?? 'Your group'}
       runners={(runnersRes.data ?? []) as Runner[]}
       weeks={(weeksRes.data ?? []) as WeekRow[]}
       daily={(dailyRes.data ?? []) as DayMileage[]}

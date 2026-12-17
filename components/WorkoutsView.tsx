@@ -110,6 +110,7 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
   const [savedNote, setSavedNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const today = todayLocal();
 
@@ -184,6 +185,25 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
     setSaving(false);
   }
 
+  async function deleteWorkout(workout: Workout) {
+    if (deletingId) return;
+    if (!window.confirm(`Delete “${workout.title}”? This removes it for the whole team.`)) return;
+    setDeletingId(workout.id);
+    setLoadError('');
+    const { error } = await createClient().from('workouts').delete().eq('id', workout.id);
+    if (error) {
+      setLoadError(`Could not delete workout: ${error.message}`);
+      setDeletingId(null);
+      return;
+    }
+    const nextWorkout = visibleWorkouts.find((item) => item.id !== workout.id);
+    setWorkouts((current) => current.filter((item) => item.id !== workout.id));
+    setSelectedId(nextWorkout?.id ?? '');
+    setSavedNote('Workout deleted for the team.');
+    window.setTimeout(() => setSavedNote(''), 4500);
+    setDeletingId(null);
+  }
+
   return (
     <section className="workouts-view" aria-label="Team workouts">
       {loadError && <div className="banner err" role="alert">{loadError}</div>}
@@ -222,7 +242,7 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
                 <h2>{selected.title}</h2>
                 <p className="workout-date">{dateLabel(selected.date)}</p>
               </div>
-              {isCoach && <button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button>}
+              {isCoach && <div className="actions"><button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button><button type="button" className="btn workout-delete" onClick={() => void deleteWorkout(selected)} disabled={deletingId === selected.id}>{deletingId === selected.id ? 'Deleting…' : 'Delete workout'}</button></div>}
             </header>
             <div className="workout-facts">
               <div><span>Location</span><b>{selected.location || 'Not specified'}</b></div>

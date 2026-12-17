@@ -16,12 +16,13 @@ import TrialPanel from './TrialPanel';
 import Roster from './Roster';
 import AllMembersView from './AllMembersView';
 import WorkoutsView from './WorkoutsView';
+import AdminView from './AdminView';
 import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
-type Props = { profile: Profile; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
+type Props = { profile: Profile; groupName: string; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
 
-export default function Dashboard({ profile, runners, weeks, daily, trials, today: serverToday }: Props) {
+export default function Dashboard({ profile, groupName, runners, weeks, daily, trials, today: serverToday }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [today, setToday] = useState(serverToday);
@@ -31,7 +32,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
   const [mileageAnchor, setMileageAnchor] = useState(serverToday);
-  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts'>('runner');
+  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts' | 'admin'>('runner');
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -52,10 +53,12 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
   const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
 
   const isCoach = profile.role === 'coach';
+  const isAdmin = profile.role === 'admin';
+  const canManage = isCoach || isAdmin;
   const selectedRunner = c.runners.find((r) => r.id === eff.runnerId);
   const canWrite = useCallback(
-    (rid: string) => isCoach || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
-    [isCoach, c.runners, profile.id],
+    (rid: string) => canManage || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
+    [canManage, c.runners, profile.id],
   );
   const writable = c.runners.filter((r) => canWrite(r.id));
   const selectedWritable = selectedRunner && canWrite(selectedRunner.id) ? selectedRunner : undefined;
@@ -158,7 +161,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
                 </button>
               </>
             )}
-            {isCoach && dashboardView !== 'workouts' && (
+            {canManage && dashboardView !== 'workouts' && dashboardView !== 'admin' && (
               <button className="btn ghost" onClick={() => setModal('runner')}>
                 Add runner
               </button>
@@ -172,6 +175,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
             <button type="button" className={`dashboard-tab${dashboardView === 'all' ? ' active' : ''}`} aria-pressed={dashboardView === 'all'} onClick={() => setDashboardView('all')}>All members</button>
           </>}
           <button type="button" className={`dashboard-tab${dashboardView === 'workouts' ? ' active' : ''}`} aria-pressed={dashboardView === 'workouts'} onClick={() => setDashboardView('workouts')}>Workouts</button>
+          {isAdmin && <button type="button" className={`dashboard-tab${dashboardView === 'admin' ? ' active' : ''}`} aria-pressed={dashboardView === 'admin'} onClick={() => setDashboardView('admin')}>Admin</button>}
         </nav>
 
         {dashboardView === 'runner' && c.runners.length > 0 && (
@@ -189,6 +193,7 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
           <span className="who">
             <b>{profile.display_name || 'You'}</b>
             <span className="pill">{profile.role.toUpperCase()}</span>
+            <span className="pill lead">{groupName}</span>
           </span>
           <button className="lnk muted small" onClick={() => setModal('settings')}>
             Settings
@@ -209,7 +214,9 @@ export default function Dashboard({ profile, runners, weeks, daily, trials, toda
           <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
         )}
 
-        {dashboardView === 'workouts' ? (
+        {dashboardView === 'admin' && isAdmin ? (
+          <AdminView currentUserId={profile.id} />
+        ) : dashboardView === 'workouts' ? (
           <WorkoutsView isCoach={isCoach} />
         ) : dashboardView === 'all' && c.runners.length > 0 ? (
           <AllMembersView runners={c.runners} entries={daily} legacyWeeks={weeks} trials={c.trials} today={today} />

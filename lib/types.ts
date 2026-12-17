@@ -1,10 +1,11 @@
-export type Role = 'coach' | 'runner';
+export type Role = 'admin' | 'coach' | 'runner';
 export type Dist = 5 | 10;
 
 export type Profile = {
   id: string;
   display_name: string;
   role: Role;
+  group_id: string;
   weekly_target_km: number | null;
 };
 

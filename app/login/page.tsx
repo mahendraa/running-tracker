@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
@@ -13,6 +13,24 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [groupId, setGroupId] = useState('');
+  const [loadingGroups, setLoadingGroups] = useState(false);
+
+  useEffect(() => {
+    if (mode !== 'up') return;
+    let active = true;
+    setLoadingGroups(true);
+    createClient().from('groups').select('id, name').order('name').then(({ data, error }) => {
+      if (!active) return;
+      if (error) setErr(`Could not load groups: ${error.message}. Apply the admin and groups migration first.`);
+      const available = data ?? [];
+      setGroups(available);
+      setGroupId((current) => current || available.find((group) => group.name === 'SSA')?.id || available[0]?.id || '');
+      setLoadingGroups(false);
+    });
+    return () => { active = false; };
+  }, [mode]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,11 +46,15 @@ export default function LoginPage() {
       router.refresh();
       return;
     }
+    if (!groupId) {
+      setBusy(false);
+      return setErr('Choose the group you belong to before creating your account.');
+    }
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: { display_name: name.trim() },
+        data: { display_name: name.trim(), group_id: groupId },
         emailRedirectTo: `${window.location.origin}/auth/callback`,
       },
     });
@@ -58,6 +80,11 @@ export default function LoginPage() {
           <>
             <label htmlFor="name">Name</label>
             <input id="name" type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+            <label htmlFor="group">Running group</label>
+            <select id="group" value={groupId} onChange={(e) => setGroupId(e.target.value)} disabled={loadingGroups || groups.length === 0} required>
+              {groups.length === 0 && <option value="">{loadingGroups ? 'Loading groups…' : 'No groups available'}</option>}
+              {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
           </>
         )}
         <label htmlFor="email">Email</label>
