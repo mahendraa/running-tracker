@@ -28,12 +28,32 @@ export default async function Page() {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
+  const profileRes = await supabase.from('profiles')
+    .select('id, display_name, role, group_id, weekly_target_km, access_status')
+    .eq('id', user.id).maybeSingle();
+  if (profileRes.error || !profileRes.data) {
+    return <div className="page"><div className="banner err" role="alert">Could not load your account. Please try again.</div></div>;
+  }
+  if (profileRes.data.access_status !== 'active') {
+    const status = profileRes.data.access_status;
+    return (
+      <div className="auth-wrap">
+        <section className="auth">
+          <h1>{status === 'pending' ? 'Approval pending' : status === 'disabled' ? 'Account disabled' : 'Request declined'}</h1>
+          <p className="muted">{status === 'pending' ? 'Your SSA club request is waiting for a Coach or Admin to approve it.' : 'Contact your Coach or Admin if you need access to the club.'}</p>
+          <a className="btn ghost" href="/">Refresh status</a>
+          <form action="/auth/signout" method="post"><button className="btn" type="submit">Sign out</button></form>
+        </section>
+      </div>
+    );
+  }
+
   const today = isoOf(Date.now());
   const since = addDays(today, -370);
 
-  const [profileRes, runnersRes, weeksRes, dailyRes, trialsRes] = await Promise.all([
-    supabase.from('profiles').select('id, display_name, role, group_id, weekly_target_km').eq('id', user.id).maybeSingle(),
+  const [runnersRes, activeProfilesRes, weeksRes, dailyRes, trialsRes] = await Promise.all([
     supabase.from('runners').select('id, name, user_id, created_at').order('created_at'),
+    supabase.from('profiles').select('id').eq('access_status', 'active'),
     supabase.from('weekly_mileage').select('runner_id, week_start, km').gte('week_start', since),
     loadDailyMileage(supabase),
     supabase
@@ -43,7 +63,7 @@ export default async function Page() {
       .limit(2000),
   ]);
 
-  const failed = [profileRes, runnersRes, weeksRes, trialsRes, dailyRes].find((r) => r.error);
+  const failed = [runnersRes, activeProfilesRes, weeksRes, trialsRes, dailyRes].find((r) => r.error);
   if (failed?.error) {
     return (
       <div className="page">
@@ -55,12 +75,11 @@ export default async function Page() {
     );
   }
 
-  const profile: Profile = profileRes.data
-    ? {
-        ...profileRes.data,
-        weekly_target_km: profileRes.data.weekly_target_km == null ? null : Number(profileRes.data.weekly_target_km),
-      }
-    : { id: user.id, display_name: user.email ?? 'You', role: 'runner', group_id: '', weekly_target_km: null };
+  const profile: Profile = {
+    ...profileRes.data,
+    weekly_target_km: profileRes.data.weekly_target_km == null ? null : Number(profileRes.data.weekly_target_km),
+  };
+  const activeIds = new Set((activeProfilesRes.data ?? []).map((p) => p.id));
 
   const groupRes = profile.group_id
     ? await supabase.from('groups').select('name').eq('id', profile.group_id).maybeSingle()
@@ -70,7 +89,7 @@ export default async function Page() {
     <Dashboard
       profile={profile}
       groupName={groupRes.data?.name ?? 'Your group'}
-      runners={(runnersRes.data ?? []) as Runner[]}
+      runners={((runnersRes.data ?? []) as Runner[]).filter((r) => !r.user_id || activeIds.has(r.user_id))}
       weeks={(weeksRes.data ?? []) as WeekRow[]}
       daily={(dailyRes.data ?? []) as DayMileage[]}
       trials={(trialsRes.data ?? []) as Trial[]}

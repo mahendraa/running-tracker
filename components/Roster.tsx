@@ -8,7 +8,7 @@ import type { Dist } from '@/lib/types';
 type Props = {
   c: Computed;
   meId: string;
-  isCoach: boolean;
+  canManage: boolean;
   confirm: string | null;
   onSelect: (runnerId: string) => void;
   onRemove: (runnerId: string) => void;
@@ -17,7 +17,7 @@ type Props = {
 type SortKey = 'name' | '5k' | '10k' | 'average';
 type SortState = { key: SortKey; direction: 'asc' | 'desc' };
 
-export default function Roster({ c, meId, isCoach, confirm, onSelect, onRemove }: Props) {
+export default function Roster({ c, meId, canManage, confirm, onSelect, onRemove }: Props) {
   const [sort, setSort] = useState<SortState>({ key: 'name', direction: 'asc' });
   const runners = useMemo(() => [...c.runners].sort((a, b) => {
     let result = 0;
@@ -96,7 +96,7 @@ export default function Roster({ c, meId, isCoach, confirm, onSelect, onRemove }
                   <td>{pbCell(r.id, 10)}</td>
                   <td>{c.ravg[r.id] != null ? `${fmtKm(c.ravg[r.id] as number)} km` : '–'}</td>
                   <td>
-                    {isCoach && (
+                    {canManage && (
                       <button className="lnk crit" onClick={() => onRemove(r.id)}>
                         {confirm === `r:${r.id}` ? 'Confirm: removes their logs' : 'Remove'}
                       </button>

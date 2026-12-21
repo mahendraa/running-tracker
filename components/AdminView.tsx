@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Profile, Role } from '@/lib/types';
 
 type Group = { id: string; name: string; coach_user_id: string | null; is_active: boolean };
-type AdminProfile = Pick<Profile, 'id' | 'display_name' | 'role' | 'group_id'>;
+type AdminProfile = Pick<Profile, 'id' | 'display_name' | 'role' | 'group_id'> & { access_status: 'pending' | 'active' | 'disabled' | 'rejected' };
 type Props = { currentUserId: string };
 
 export default function AdminView({ currentUserId }: Props) {
@@ -24,7 +24,7 @@ export default function AdminView({ currentUserId }: Props) {
     setError('');
     const [groupRes, memberRes] = await Promise.all([
       supabase.from('groups').select('id, name, coach_user_id, is_active').order('name'),
-      supabase.from('profiles').select('id, display_name, role, group_id').order('display_name'),
+      supabase.from('profiles').select('id, display_name, role, group_id, access_status').order('display_name'),
     ]);
     if (groupRes.error || memberRes.error) {
       setError(`Could not load admin data: ${(groupRes.error ?? memberRes.error)?.message ?? 'Unknown error'}. Apply supabase/migrations/0007_admin_groups.sql in Supabase first.`);
@@ -86,7 +86,7 @@ export default function AdminView({ currentUserId }: Props) {
     await assign(userId, groupId, 'coach');
   }
 
-  const coachOptions = (groupId: string) => members.filter((member) => member.group_id === groupId && member.role !== 'admin');
+  const coachOptions = (groupId: string) => members.filter((member) => member.group_id === groupId && member.role !== 'admin' && member.access_status === 'active');
 
   return (
     <section className="admin-view" aria-labelledby="admin-title">
@@ -145,7 +145,7 @@ export default function AdminView({ currentUserId }: Props) {
             {members.length === 0 ? <p className="muted">No members yet.</p> : (
               <div className="scroll">
                 <table className="admin-table">
-                  <thead><tr><th scope="col">Member</th><th scope="col">Group</th><th scope="col">Role</th></tr></thead>
+                  <thead><tr><th scope="col">Member</th><th scope="col">Group</th><th scope="col">Role</th><th scope="col">Access</th></tr></thead>
                   <tbody>{members.map((member) => {
                     const group = groups.find((item) => item.id === member.group_id);
                     const isSelf = member.id === currentUserId;
@@ -156,8 +156,9 @@ export default function AdminView({ currentUserId }: Props) {
                           {groups.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                         </select></td>
                         <td>{member.role === 'admin' ? <span className="admin-role">Administrator</span> : <select aria-label={`Role for ${member.display_name}`} value={member.role as Exclude<Role, 'admin'>} disabled={saving} onChange={(event) => void assign(member.id, group?.id ?? currentGroup?.id ?? '', event.target.value as 'coach' | 'runner')}>
-                          <option value="runner">Runner</option><option value="coach">Coach</option>
+                          <option value="runner">Runner</option><option value="coach" disabled={member.access_status !== 'active'}>Coach</option>
                         </select>}</td>
+                        <td><span className={`access-badge ${member.access_status}`}>{member.access_status}</span></td>
                       </tr>
                     );
                   })}</tbody>

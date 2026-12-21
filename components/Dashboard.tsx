@@ -17,6 +17,7 @@ import Roster from './Roster';
 import AllMembersView from './AllMembersView';
 import WorkoutsView from './WorkoutsView';
 import AdminView from './AdminView';
+import RunnerAccessView from './RunnerAccessView';
 import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
@@ -32,12 +33,34 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
   const [mileageAnchor, setMileageAnchor] = useState(serverToday);
-  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts' | 'admin'>('runner');
+  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts' | 'admin' | 'access'>('runner');
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
   // The server renders with its own date; switch to the viewer's local date once mounted.
   useEffect(() => setToday(todayLocal()), []);
+  useEffect(() => {
+    let checking = false;
+    async function checkAccess() {
+      if (checking || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        const { data } = await createClient().from('profiles').select('access_status').eq('id', profile.id).maybeSingle();
+        if (data && data.access_status !== 'active') window.location.replace('/');
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(() => void checkAccess(), 30000);
+    const onFocus = () => void checkAccess();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [profile.id]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3200);
@@ -52,9 +75,8 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
   const c = useMemo(() => compute(runners, weeks, trials, today), [runners, weeks, trials, today]);
   const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
 
-  const isCoach = profile.role === 'coach';
   const isAdmin = profile.role === 'admin';
-  const canManage = isCoach || isAdmin;
+  const canManage = profile.role === 'coach' || isAdmin;
   const selectedRunner = c.runners.find((r) => r.id === eff.runnerId);
   const canWrite = useCallback(
     (rid: string) => canManage || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
@@ -161,7 +183,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
                 </button>
               </>
             )}
-            {canManage && dashboardView !== 'workouts' && dashboardView !== 'admin' && (
+            {canManage && (dashboardView === 'runner' || dashboardView === 'all') && (
               <button className="btn ghost" onClick={() => setModal('runner')}>
                 Add runner
               </button>
@@ -175,6 +197,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
             <button type="button" className={`dashboard-tab${dashboardView === 'all' ? ' active' : ''}`} aria-pressed={dashboardView === 'all'} onClick={() => setDashboardView('all')}>All members</button>
           </>}
           <button type="button" className={`dashboard-tab${dashboardView === 'workouts' ? ' active' : ''}`} aria-pressed={dashboardView === 'workouts'} onClick={() => setDashboardView('workouts')}>Workouts</button>
+          {canManage && <button type="button" className={`dashboard-tab${dashboardView === 'access' ? ' active' : ''}`} aria-pressed={dashboardView === 'access'} onClick={() => setDashboardView('access')}>Runner access</button>}
           {isAdmin && <button type="button" className={`dashboard-tab${dashboardView === 'admin' ? ' active' : ''}`} aria-pressed={dashboardView === 'admin'} onClick={() => setDashboardView('admin')}>Admin</button>}
         </nav>
 
@@ -207,17 +230,19 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
 
         {c.runners.length === 0 && (
           <div className="banner">
-            {isCoach ? 'No runners yet. Use Add runner to start your team.' : 'No runners yet. Ask a coach to add you.'}
+            {canManage ? 'No runners yet. Use Add runner to start your team.' : 'No runners yet. Ask a coach to add you.'}
           </div>
         )}
         {c.runners.length > 0 && writable.length === 0 && (
           <div className="banner">You can view the team. Ask a coach if you need to log for a runner.</div>
         )}
 
-        {dashboardView === 'admin' && isAdmin ? (
+        {dashboardView === 'access' && canManage ? (
+          <RunnerAccessView />
+        ) : dashboardView === 'admin' && isAdmin ? (
           <AdminView currentUserId={profile.id} />
         ) : dashboardView === 'workouts' ? (
-          <WorkoutsView isCoach={isCoach} />
+          <WorkoutsView canManage={canManage} />
         ) : dashboardView === 'all' && c.runners.length > 0 ? (
           <AllMembersView runners={c.runners} entries={daily} legacyWeeks={weeks} trials={c.trials} today={today} />
         ) : dashboardView === 'runner' && (
@@ -238,7 +263,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
                 setModal('heart-rate');
               }}
             />
-            <Roster c={c} meId={profile.id} isCoach={isCoach} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
+            <Roster c={c} meId={profile.id} canManage={canManage} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
           </>
         )}
 

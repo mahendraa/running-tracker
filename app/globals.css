@@ -125,6 +125,21 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .admin-table select { max-width: 220px; }
 .admin-role { display: inline-flex; background: var(--wash); border-radius: 5px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
 .admin-access-note { color: var(--ink-2); }
+.access-view { display: flex; flex-direction: column; gap: 14px; }
+.access-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.access-filters button { font: inherit; font-weight: 600; color: var(--ink-2); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.access-filters button.active { color: var(--btn); border-color: var(--btn); background: var(--wash); }
+.access-filters span { margin-left: 4px; font-size: 12px; }
+.access-list { padding: 6px 18px; }
+.access-list > p { padding: 12px 0; }
+.access-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 0; }
+.access-row + .access-row { border-top: 1px solid var(--grid); }
+.access-person { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.access-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--wash); color: var(--btn); display: grid; place-items: center; font-weight: 700; flex: none; }
+.access-badge { display: inline-flex; background: var(--wash); color: var(--ink-2); border-radius: 20px; padding: 3px 9px; font-size: 12px; font-weight: 600; text-transform: capitalize; }
+.access-badge.pending { color: #825500; background: #fff1d5; }
+.access-badge.active { color: var(--good); }
+.access-confirm { display: grid; gap: 8px; }
 @media (max-width: 680px) {
   .workouts-layout { grid-template-columns: 1fr; }
   .workout-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

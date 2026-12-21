@@ -85,6 +85,7 @@ export default function LoginPage() {
               {groups.length === 0 && <option value="">{loadingGroups ? 'Loading groups…' : 'No groups available'}</option>}
               {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
+            <p className="hint">A Coach or Admin must approve your runner access before you can view club data.</p>
           </>
         )}
         <label htmlFor="email">Email</label>

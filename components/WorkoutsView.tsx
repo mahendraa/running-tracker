@@ -45,6 +45,40 @@ function instructionsOf(workout: Workout) {
   return workout.sections.map((section) => [section.title, section.text, ...(section.items ?? []).map((item) => `- ${item}`)].filter(Boolean).join('\n')).join('\n\n');
 }
 
+function workoutShareMessage(workout: Workout) {
+  const schedule = [
+    `${dateLabel(workout.date)} · ${workout.kind}`,
+    workout.location ? `📍 ${workout.location}` : '',
+    workout.reportAt ? `⏰ Reporting: ${workout.reportAt}` : '',
+    workout.startAt ? `Start: ${workout.startAt}` : '',
+    workout.finishAt ? `Finish: ${workout.finishAt}` : '',
+  ].filter(Boolean).join('\n');
+  const isLocalAddress = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const message = [
+    `🏃 ${workout.title}`,
+    schedule,
+    instructionsOf(workout),
+    !isLocalAddress ? `Open Running Tracker:\n${window.location.origin}` : '',
+  ].filter(Boolean).join('\n\n');
+  return message;
+}
+
+async function shareWorkoutOnWhatsApp(workout: Workout) {
+  const message = workoutShareMessage(workout);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isMobile && navigator.share) {
+    try {
+      await navigator.share({ title: workout.title, text: message });
+      return;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+    }
+  }
+  const shareUrl = `https://web.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+  window.open(shareUrl, '_blank', 'noopener,noreferrer');
+}
+
 function templateFromKind(kind: string, date = todayLocal()): Draft {
   const common = { date, kind, reportAt: '5:40 AM', startAt: '5:45 AM sharp', finishAt: '7:00 AM' };
   const templates: Record<(typeof workoutKinds)[number], Draft> = {
@@ -101,7 +135,7 @@ function workoutFromRow(row: WorkoutRow): Workout {
   };
 }
 
-export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
+export default function WorkoutsView({ canManage }: { canManage: boolean }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
@@ -214,7 +248,7 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
           <h2>Team workouts</h2>
           <p>Coach-published plans and instructions for the whole team.</p>
         </div>
-        {isCoach && <button type="button" className="btn" onClick={() => openEditor()} disabled={loading}>Publish workout</button>}
+        {canManage && <button type="button" className="btn" onClick={() => openEditor()} disabled={loading}>Publish workout</button>}
       </div>
 
       <div className="workout-filters" role="group" aria-label="Filter workouts">
@@ -242,7 +276,7 @@ export default function WorkoutsView({ isCoach }: { isCoach: boolean }) {
                 <h2>{selected.title}</h2>
                 <p className="workout-date">{dateLabel(selected.date)}</p>
               </div>
-              {isCoach && <div className="actions"><button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button><button type="button" className="btn workout-delete" onClick={() => void deleteWorkout(selected)} disabled={deletingId === selected.id}>{deletingId === selected.id ? 'Deleting…' : 'Delete workout'}</button></div>}
+              {canManage && <div className="actions"><button type="button" className="btn ghost" onClick={() => shareWorkoutOnWhatsApp(selected)}>Share on WhatsApp</button><button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button><button type="button" className="btn workout-delete" onClick={() => void deleteWorkout(selected)} disabled={deletingId === selected.id}>{deletingId === selected.id ? 'Deleting…' : 'Delete workout'}</button></div>}
             </header>
             <div className="workout-facts">
               <div><span>Location</span><b>{selected.location || 'Not specified'}</b></div>
