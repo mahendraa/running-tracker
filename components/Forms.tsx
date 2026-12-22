@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent,
 import { createClient } from '@/lib/supabase/client';
 import { fmtDate, fmtDay, fmtKm, fmtT, isIso, parseTime } from '@/lib/format';
 import { prepareGarminImport, readGarminActivities, type GarminActivity, type GarminUnit } from '@/lib/garmin-csv';
-import type { Dist, Profile, Runner, Sel, TrialX } from '@/lib/types';
+import type { Dist, Profile, Runner, Sel, Trial } from '@/lib/types';
 
 export type Done = (message: string, sel?: Sel) => void;
 
@@ -264,6 +264,7 @@ export function TrialForm({
   defaultRunnerId,
   defaultDist,
   today,
+  initialTrial,
   onDone,
   onClose,
 }: {
@@ -271,15 +272,24 @@ export function TrialForm({
   defaultRunnerId: string;
   defaultDist: Dist;
   today: string;
+  initialTrial?: Trial;
   onDone: Done;
   onClose: () => void;
 }) {
-  const [rid, setRid] = useState(defaultRunnerId);
-  const [date, setDate] = useState(today);
-  const [dist, setDist] = useState<Dist>(defaultDist);
-  const [avgHeartRate, setAvgHeartRate] = useState('');
-  const [maxHeartRate, setMaxHeartRate] = useState('');
-  const [vals, setVals] = useState<string[]>(Array(10).fill(''));
+  const [rid, setRid] = useState(initialTrial?.runner_id ?? defaultRunnerId);
+  const [date, setDate] = useState(initialTrial?.trial_date ?? today);
+  const [dist, setDist] = useState<Dist>(initialTrial?.distance_km ?? defaultDist);
+  const [avgHeartRate, setAvgHeartRate] = useState(initialTrial?.avg_heart_rate == null ? '' : String(initialTrial.avg_heart_rate));
+  const [maxHeartRate, setMaxHeartRate] = useState(initialTrial?.max_heart_rate == null ? '' : String(initialTrial.max_heart_rate));
+  const [vals, setVals] = useState<string[]>(Array.from({ length: 10 }, (_, index) => {
+    const value = initialTrial?.splits_sec[index];
+    if (value == null) return '';
+    const tenths = Math.round(Number(value) * 10);
+    const wholeSeconds = Math.floor(tenths / 10);
+    const secondsText = String(Math.floor(wholeSeconds % 60)).padStart(2, '0');
+    const tenth = tenths % 10;
+    return `${Math.floor(wholeSeconds / 60)}:${secondsText}${tenth ? `.${tenth}` : ''}`;
+  }));
   const [paste, setPaste] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -311,26 +321,26 @@ export function TrialForm({
     const splits = parsed.map((x) => Math.round(x * 10) / 10);
     const total = splits.reduce((a, b) => a + b, 0);
     setBusy(true);
-    const { data, error } = await createClient()
-      .from('time_trials')
-      .insert({
+    const row = {
         runner_id: rid,
         trial_date: date,
         distance_km: dist,
         splits_sec: splits,
         avg_heart_rate: avgHeartRate ? Number(avgHeartRate) : null,
         max_heart_rate: maxHeartRate ? Number(maxHeartRate) : null,
-      })
-      .select('id')
-      .single();
+      };
+    const supabase = createClient();
+    const result = initialTrial
+      ? await supabase.from('time_trials').update(row).eq('id', initialTrial.id).select('id').single()
+      : await supabase.from('time_trials').insert(row).select('id').single();
     setBusy(false);
-    if (error) return setErr(friendly(error.message));
+    if (result.error) return setErr(friendly(result.error.message));
     const name = runners.find((r) => r.id === rid)?.name ?? 'Runner';
-    onDone(`${dist}K saved for ${name}: ${fmtT(total)}`, { runnerId: rid, dist, trialId: data.id as string });
+    onDone(initialTrial ? `${dist}K time trial updated for ${name}` : `${dist}K saved for ${name}: ${fmtT(total)}`, { runnerId: rid, dist, trialId: result.data.id as string });
   }
 
   return (
-    <Modal title="Add time trial" onClose={onClose}>
+    <Modal title={initialTrial ? 'Edit time trial' : 'Add time trial'} onClose={onClose}>
       <form onSubmit={submit}>
         <label htmlFor="tr-runner">Runner</label>
         <select id="tr-runner" value={rid} onChange={(e) => setRid(e.target.value)}>
@@ -341,7 +351,7 @@ export function TrialForm({
           ))}
         </select>
         <label htmlFor="tr-date">Date</label>
-        <input id="tr-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        <input id="tr-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
         <span className="lb">Distance</span>
         <div className="seg" role="group" aria-label="Distance">
           {([5, 10] as Dist[]).map((d) => (
@@ -385,45 +395,7 @@ export function TrialForm({
             : ' '}
         </p>
         <p className="err" role="alert">{err}</p>
-        <Buttons ok="Save time trial" busy={busy} onClose={onClose} />
-      </form>
-    </Modal>
-  );
-}
-
-export function HeartRateForm({ trial, onDone, onClose }: { trial: TrialX; onDone: Done; onClose: () => void }) {
-  const [avg, setAvg] = useState(trial.avg_heart_rate == null ? '' : String(trial.avg_heart_rate));
-  const [max, setMax] = useState(trial.max_heart_rate == null ? '' : String(trial.max_heart_rate));
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    for (const [label, value] of [['Average heart rate', avg], ['Maximum heart rate', max]]) {
-      if (value && !(Number(value) >= 30 && Number(value) <= 240 && Number.isInteger(Number(value)))) {
-        return setErr(`${label} must be a whole number between 30 and 240 bpm.`);
-      }
-    }
-    setBusy(true);
-    const { error } = await createClient()
-      .from('time_trials')
-      .update({ avg_heart_rate: avg ? Number(avg) : null, max_heart_rate: max ? Number(max) : null })
-      .eq('id', trial.id);
-    setBusy(false);
-    if (error) return setErr(friendly(error.message));
-    onDone('Heart-rate data updated', { runnerId: trial.runner_id, dist: trial.distance_km, trialId: trial.id });
-  }
-
-  return (
-    <Modal title="Edit trial heart rate" onClose={onClose}>
-      <form onSubmit={submit}>
-        <p className="hint">{trial.distance_km}K time trial · {trial.trial_date}</p>
-        <label htmlFor="edit-avg-hr">Average heart rate (bpm)</label>
-        <input id="edit-avg-hr" type="number" min={30} max={240} step={1} inputMode="numeric" placeholder="Optional" value={avg} onChange={(e) => setAvg(e.target.value)} />
-        <label htmlFor="edit-max-hr">Maximum heart rate (bpm)</label>
-        <input id="edit-max-hr" type="number" min={30} max={240} step={1} inputMode="numeric" placeholder="Optional" value={max} onChange={(e) => setMax(e.target.value)} />
-        <p className="err" role="alert">{err}</p>
-        <Buttons ok="Save heart rate" busy={busy} onClose={onClose} />
+        <Buttons ok={initialTrial ? 'Save changes' : 'Save time trial'} busy={busy} onClose={onClose} />
       </form>
     </Modal>
   );

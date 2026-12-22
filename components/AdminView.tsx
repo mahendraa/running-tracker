@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Profile, Role } from '@/lib/types';
 
 type Group = { id: string; name: string; coach_user_id: string | null; is_active: boolean };
-type AdminProfile = Pick<Profile, 'id' | 'display_name' | 'role' | 'group_id'> & { access_status: 'pending' | 'active' | 'disabled' | 'rejected' };
+type AdminProfile = Pick<Profile, 'id' | 'display_name' | 'role' | 'group_id'> & { access_status: 'pending' | 'active' | 'disabled' | 'rejected'; email: string | null };
 type Props = { currentUserId: string };
 
 export default function AdminView({ currentUserId }: Props) {
@@ -17,20 +17,25 @@ export default function AdminView({ currentUserId }: Props) {
   const [newGroupName, setNewGroupName] = useState('');
   const [showGroupForm, setShowGroupForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminProfile | null>(null);
+  const [deleteEmail, setDeleteEmail] = useState('');
   const supabase = useMemo(() => createClient(), []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [groupRes, memberRes] = await Promise.all([
+    const [groupRes, memberRes, emailRes] = await Promise.all([
       supabase.from('groups').select('id, name, coach_user_id, is_active').order('name'),
       supabase.from('profiles').select('id, display_name, role, group_id, access_status').order('display_name'),
+      supabase.rpc('admin_member_emails'),
     ]);
-    if (groupRes.error || memberRes.error) {
-      setError(`Could not load admin data: ${(groupRes.error ?? memberRes.error)?.message ?? 'Unknown error'}. Apply supabase/migrations/0007_admin_groups.sql in Supabase first.`);
+    if (groupRes.error || memberRes.error || emailRes.error) {
+      setError(`Could not load admin data: ${(groupRes.error ?? memberRes.error ?? emailRes.error)?.message ?? 'Unknown error'}. Apply the latest Supabase migrations first.`);
     } else {
       setGroups((groupRes.data ?? []) as Group[]);
-      setMembers((memberRes.data ?? []) as AdminProfile[]);
+      const emailRows = (emailRes.data ?? []) as { user_id: string; email: string }[];
+      const emails = new Map(emailRows.map((entry) => [entry.user_id, entry.email]));
+      setMembers(((memberRes.data ?? []) as Omit<AdminProfile, 'email'>[]).map((member) => ({ ...member, email: emails.get(member.id) ?? null })));
     }
     setLoading(false);
   }, [supabase]);
@@ -84,6 +89,27 @@ export default function AdminView({ currentUserId }: Props) {
     const member = memberById.get(userId);
     if (!member) return;
     await assign(userId, groupId, 'coach');
+  }
+
+  async function deleteMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!deleteTarget || saving) return;
+    setSaving(true);
+    setError('');
+    const { error: deleteError } = await supabase.rpc('admin_delete_member', {
+      p_user_id: deleteTarget.id,
+      p_expected_email: deleteEmail.trim(),
+    });
+    setSaving(false);
+    if (deleteError) {
+      setError(`Could not delete account: ${deleteError.message}`);
+      return;
+    }
+    const deletedName = deleteTarget.display_name;
+    setDeleteTarget(null);
+    setDeleteEmail('');
+    setNotice(`${deletedName}'s account and linked running data were deleted.`);
+    await load();
   }
 
   const coachOptions = (groupId: string) => members.filter((member) => member.group_id === groupId && member.role !== 'admin' && member.access_status === 'active');
@@ -145,13 +171,13 @@ export default function AdminView({ currentUserId }: Props) {
             {members.length === 0 ? <p className="muted">No members yet.</p> : (
               <div className="scroll">
                 <table className="admin-table">
-                  <thead><tr><th scope="col">Member</th><th scope="col">Group</th><th scope="col">Role</th><th scope="col">Access</th></tr></thead>
+                  <thead><tr><th scope="col">Member</th><th scope="col">Group</th><th scope="col">Role</th><th scope="col">Access</th><th scope="col">Account</th></tr></thead>
                   <tbody>{members.map((member) => {
                     const group = groups.find((item) => item.id === member.group_id);
                     const isSelf = member.id === currentUserId;
                     return (
                       <tr key={member.id}>
-                        <td><b>{member.display_name || 'Unnamed member'}</b>{isSelf && <span className="muted small"> · You</span>}</td>
+                        <td><b>{member.display_name || 'Unnamed member'}</b><span className="muted small" style={{ display: 'block' }}>{member.email || 'Email unavailable'}{isSelf ? ' · You' : ''}</span></td>
                         <td><select aria-label={`Group for ${member.display_name}`} value={member.group_id} disabled={saving || member.role === 'admin'} onChange={(event) => void assign(member.id, event.target.value, member.role === 'coach' ? 'coach' : 'runner')}>
                           {groups.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                         </select></td>
@@ -159,6 +185,7 @@ export default function AdminView({ currentUserId }: Props) {
                           <option value="runner">Runner</option><option value="coach" disabled={member.access_status !== 'active'}>Coach</option>
                         </select>}</td>
                         <td><span className={`access-badge ${member.access_status}`}>{member.access_status}</span></td>
+                        <td>{member.role !== 'admin' && <button className="lnk crit" type="button" onClick={() => { setDeleteTarget(member); setDeleteEmail(''); }}>Delete account</button>}</td>
                       </tr>
                     );
                   })}</tbody>
@@ -170,6 +197,15 @@ export default function AdminView({ currentUserId }: Props) {
       )}
 
       <div className="banner admin-access-note"><span><b>Access model:</b> Admins manage groups and assign coaches. Coaches manage their assigned group and publish workouts. Runners can manage their own running data. Members can view other runners’ activity in their group. New members choose a group during sign-up.</span></div>
+      {deleteTarget && <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteTarget(null); }}>
+        <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="delete-member-title" onSubmit={(event) => void deleteMember(event)}>
+          <h2 id="delete-member-title">Delete account</h2>
+          <p>This permanently deletes <b>{deleteTarget.display_name}</b>, the account <b>{deleteTarget.email}</b>, and its linked running records.</p>
+          <label htmlFor="delete-member-email">Enter the account email to confirm</label>
+          <input id="delete-member-email" type="email" value={deleteEmail} onChange={(event) => setDeleteEmail(event.target.value)} autoComplete="off" required />
+          <div className="row"><button className="btn ghost" type="button" disabled={saving} onClick={() => setDeleteTarget(null)}>Cancel</button><button className="btn workout-delete" type="submit" disabled={saving || deleteEmail.trim().toLowerCase() !== (deleteTarget.email ?? '').toLowerCase()}>{saving ? 'Deleting…' : 'Permanently delete account'}</button></div>
+        </form>
+      </div>}
     </section>
   );
 }

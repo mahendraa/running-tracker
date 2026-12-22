@@ -13,10 +13,10 @@ type Props = {
   confirm: string | null;
   onRemove: (id: string) => void;
   onAdd: () => void;
-  onEditHeartRate: (trialId: string) => void;
+  onEditTrial: (trialId: string) => void;
 };
 
-export default function TrialPanel({ c, sel, setSel, canWrite, confirm, onRemove, onAdd, onEditHeartRate }: Props) {
+export default function TrialPanel({ c, sel, setSel, canWrite, confirm, onRemove, onAdd, onEditTrial }: Props) {
   const runner = c.runners.find((r) => r.id === sel.runnerId);
 
   const header = (
@@ -130,7 +130,7 @@ export default function TrialPanel({ c, sel, setSel, canWrite, confirm, onRemove
       </div>
       {writable && (
         <div className="actions" style={{ marginBottom: 12 }}>
-          <button className="btn ghost" onClick={() => onEditHeartRate(tr.id)}>Edit heart rate</button>
+          <button className="btn ghost" onClick={() => onEditTrial(tr.id)}>Edit time trial</button>
         </div>
       )}
 

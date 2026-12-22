@@ -18,7 +18,7 @@ import AllMembersView from './AllMembersView';
 import WorkoutsView from './WorkoutsView';
 import AdminView from './AdminView';
 import RunnerAccessView from './RunnerAccessView';
-import { GarminImportForm, HeartRateForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
+import { GarminImportForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
 type Props = { profile: Profile; groupName: string; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
@@ -29,6 +29,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
   const [today, setToday] = useState(serverToday);
   const [sel, setSel] = useState<Sel>(() => ({ runnerId: runners.find((r) => r.user_id === profile.id)?.id ?? runners[0]?.id ?? null, dist: 5, trialId: null }));
   const [modal, setModal] = useState<Modal>(null);
+  const [editingTrialId, setEditingTrialId] = useState<string | null>(null);
   const [mileageDate, setMileageDate] = useState(serverToday);
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
@@ -89,6 +90,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
   const closeModal = useCallback(() => setModal(null), []);
   const done: Done = (message, s) => {
     setModal(null);
+    setEditingTrialId(null);
     setToast(message);
     if (s) setSel(s);
     refresh();
@@ -221,6 +223,8 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
           <button className="lnk muted small" onClick={() => setModal('settings')}>
             Settings
           </button>
+          <a className="lnk muted small" href="/privacy">Privacy</a>
+          <a className="lnk muted small" href="/delete-account">Delete account</a>
           <form action="/auth/signout" method="post">
             <button className="lnk muted small" type="submit">
               Sign out
@@ -257,10 +261,14 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
               canWrite={canWrite}
               confirm={confirm}
               onRemove={(id) => remove('trial', id)}
-              onAdd={() => setModal('trial')}
-              onEditHeartRate={(trialId) => {
+              onAdd={() => {
+                setEditingTrialId(null);
+                setModal('trial');
+              }}
+              onEditTrial={(trialId) => {
                 setSel({ ...eff, trialId });
-                setModal('heart-rate');
+                setEditingTrialId(trialId);
+                setModal('trial');
               }}
             />
             <Roster c={c} meId={profile.id} canManage={canManage} confirm={confirm} onSelect={selectRunner} onRemove={(id) => remove('runner', id)} />
@@ -290,12 +298,9 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
         <GarminImportForm runner={selectedWritable} onDone={done} onClose={closeModal} />
       )}
       {modal === 'trial' && selectedWritable && (
-        <TrialForm runners={[selectedWritable]} defaultRunnerId={selectedWritable.id} defaultDist={eff.dist} today={today} onDone={done} onClose={closeModal} />
+        <TrialForm runners={[selectedWritable]} defaultRunnerId={selectedWritable.id} defaultDist={eff.dist} today={today} initialTrial={editingTrialId ? c.trials.find((t) => t.id === editingTrialId) : undefined} onDone={done} onClose={closeModal} />
       )}
       {modal === 'settings' && <SettingsForm profile={profile} onDone={done} onClose={closeModal} />}
-      {modal === 'heart-rate' && eff.trialId && c.trials.find((t) => t.id === eff.trialId) && (
-        <HeartRateForm trial={c.trials.find((t) => t.id === eff.trialId)!} onDone={done} onClose={closeModal} />
-      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

@@ -8,6 +8,7 @@ type Member = {
   user_id: string;
   display_name: string;
   email: string | null;
+  email_verified: boolean;
   group_id: string;
   group_name: string;
   access_status: Status;
@@ -31,7 +32,7 @@ export default function RunnerAccessView() {
   const load = useCallback(async () => {
     setLoading(true);
     const { data, error: loadError } = await supabase.rpc('list_runner_access');
-    if (loadError) setError(`Could not load runner access: ${loadError.message}. Apply migration 0009_runner_approval.sql in Supabase.`);
+    if (loadError) setError(`Could not load runner access: ${loadError.message}. Apply migration 0010_verified_emails_and_member_deletion.sql in Supabase.`);
     else setMembers((data ?? []) as Member[]);
     setLoading(false);
   }, [supabase]);
@@ -89,9 +90,10 @@ export default function RunnerAccessView() {
               <div><b>{member.display_name || 'Unnamed runner'}</b><p className="muted small">{member.email || 'No email'} · {member.group_name}</p></div>
             </div>
             <span className={`access-badge ${member.access_status}`}>{labels[member.access_status]}</span>
+            {member.access_status === 'pending' && <span className={`access-badge ${member.email_verified ? 'active' : ''}`}>{member.email_verified ? 'Email verified' : 'Verify email first'}</span>}
             <div className="actions">
               {member.access_status === 'pending' && <>
-                <button type="button" className="btn" disabled={saving} onClick={() => void changeAccess(member, 'active')}>Approve</button>
+                <button type="button" className="btn" disabled={saving || !member.email_verified} onClick={() => void changeAccess(member, 'active')}>Approve</button>
                 <button type="button" className="btn ghost" disabled={saving} onClick={() => setConfirmation({ member, status: 'rejected' })}>Reject</button>
               </>}
               {member.access_status === 'active' && <button type="button" className="btn workout-delete" disabled={saving} onClick={() => setConfirmation({ member, status: 'disabled' })}>Disable</button>}
