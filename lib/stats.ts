@@ -1,5 +1,5 @@
 import { addDays, weekOf } from './format';
-import type { Dist, Runner, Sel, Trial, TrialX, WeekRow } from './types';
+import type { DayMileage, Dist, Runner, Sel, Trial, TrialX, WeekRow } from './types';
 
 export const NW = 10; // weeks shown in the mileage grid
 
@@ -7,7 +7,7 @@ const avgOf = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const byDateDesc = (a: Trial, b: Trial) =>
   a.trial_date < b.trial_date ? 1 : a.trial_date > b.trial_date ? -1 : 0;
 
-export function compute(runnersIn: Runner[], weeks: WeekRow[], trialsIn: Trial[], today: string) {
+export function compute(runnersIn: Runner[], weeks: WeekRow[], trialsIn: Trial[], today: string, dailyIn: DayMileage[] = []) {
   const runners = [...runnersIn].sort(
     (a, b) => a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name),
   );
@@ -20,12 +20,19 @@ export function compute(runnersIn: Runner[], weeks: WeekRow[], trialsIn: Trial[]
   weeks.forEach((w) => {
     if (ids.has(w.runner_id)) (by[w.runner_id] = by[w.runner_id] || {})[w.week_start] = Number(w.km);
   });
+  const dailyBy: Record<string, Record<string, number>> = {};
+  dailyIn.forEach((d) => {
+    if (!ids.has(d.runner_id)) return;
+    const week = weekOf(d.mileage_date);
+    const runnerWeeks = (dailyBy[d.runner_id] = dailyBy[d.runner_id] || {});
+    runnerWeeks[week] = (runnerWeeks[week] ?? 0) + Number(d.km);
+  });
 
   const team = wks.map((w) => {
     let s = 0;
     let c = 0;
     runners.forEach((r) => {
-      const v = by[r.id]?.[w];
+      const v = dailyBy[r.id]?.[w] ?? by[r.id]?.[w];
       if (v != null) {
         s += v;
         c++;
@@ -43,7 +50,7 @@ export function compute(runnersIn: Runner[], weeks: WeekRow[], trialsIn: Trial[]
     let s = 0;
     let c = 0;
     avgW.forEach((w) => {
-      const v = by[r.id]?.[w];
+      const v = dailyBy[r.id]?.[w] ?? by[r.id]?.[w];
       if (v != null) {
         s += v;
         c++;

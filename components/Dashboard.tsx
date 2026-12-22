@@ -73,7 +73,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
     return () => clearTimeout(t);
   }, [confirm]);
 
-  const c = useMemo(() => compute(runners, weeks, trials, today), [runners, weeks, trials, today]);
+  const c = useMemo(() => compute(runners, weeks, trials, today, daily), [runners, weeks, trials, today, daily]);
   const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
 
   const isAdmin = profile.role === 'admin';
