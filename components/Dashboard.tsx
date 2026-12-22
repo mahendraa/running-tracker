@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { toCsv, downloadText } from '@/lib/csv';
 import { fmtT, todayLocal } from '@/lib/format';
 import { compute, resolveSel } from '@/lib/stats';
-import type { DayMileage, Profile, Runner, Sel, Trial, WeekRow } from '@/lib/types';
+import type { DayMileage, Profile, Runner, RunningGroup, Sel, Trial, WeekRow } from '@/lib/types';
 import { TipProvider } from './Tip';
 import Tiles from './Tiles';
 import MileageGrid from './MileageGrid';
@@ -21,12 +21,13 @@ import RunnerAccessView from './RunnerAccessView';
 import { GarminImportForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
-type Props = { profile: Profile; groupName: string; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
+type Props = { profile: Profile; groups: RunningGroup[]; runners: Runner[]; weeks: WeekRow[]; daily: DayMileage[]; trials: Trial[]; today: string };
 
-export default function Dashboard({ profile, groupName, runners, weeks, daily, trials, today: serverToday }: Props) {
+export default function Dashboard({ profile, groups, runners, weeks, daily, trials, today: serverToday }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [today, setToday] = useState(serverToday);
+  const [selectedGroupId, setSelectedGroupId] = useState(() => groups.find((group) => group.id === profile.group_id)?.id ?? groups[0]?.id ?? '');
   const [sel, setSel] = useState<Sel>(() => ({ runnerId: runners.find((r) => r.user_id === profile.id)?.id ?? runners[0]?.id ?? null, dist: 5, trialId: null }));
   const [modal, setModal] = useState<Modal>(null);
   const [editingTrialId, setEditingTrialId] = useState<string | null>(null);
@@ -73,11 +74,17 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
     return () => clearTimeout(t);
   }, [confirm]);
 
-  const c = useMemo(() => compute(runners, weeks, trials, today, daily), [runners, weeks, trials, today, daily]);
+  const groupName = groups.find((group) => group.id === selectedGroupId)?.name ?? 'Your group';
+  const groupRunners = useMemo(() => runners.filter((runner) => runner.group_id === selectedGroupId), [runners, selectedGroupId]);
+  const groupRunnerIds = useMemo(() => new Set(groupRunners.map((runner) => runner.id)), [groupRunners]);
+  const groupWeeks = useMemo(() => weeks.filter((week) => groupRunnerIds.has(week.runner_id)), [weeks, groupRunnerIds]);
+  const groupDaily = useMemo(() => daily.filter((entry) => groupRunnerIds.has(entry.runner_id)), [daily, groupRunnerIds]);
+  const groupTrials = useMemo(() => trials.filter((trial) => groupRunnerIds.has(trial.runner_id)), [trials, groupRunnerIds]);
+  const c = useMemo(() => compute(groupRunners, groupWeeks, groupTrials, today, groupDaily), [groupRunners, groupWeeks, groupTrials, today, groupDaily]);
   const eff = useMemo(() => resolveSel(c, sel), [c, sel]);
 
   const isAdmin = profile.role === 'admin';
-  const canManage = profile.role === 'coach' || isAdmin;
+  const canManage = isAdmin || !!groups.find((group) => group.id === selectedGroupId)?.can_manage;
   const selectedRunner = c.runners.find((r) => r.id === eff.runnerId);
   const canWrite = useCallback(
     (rid: string) => canManage || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
@@ -142,7 +149,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
       const name = (id: string) => c.runners.find((r) => r.id === id)?.name ?? '';
       if (kind === 'weeks') {
         const rows = await fetchAll<WeekRow>('weekly_mileage', 'runner_id, week_start, km', 'week_start');
-        downloadText('weekly-mileage.csv', toCsv([['runner', 'week_start', 'km'], ...rows.map((w) => [name(w.runner_id), w.week_start, Number(w.km)])]));
+        downloadText('weekly-mileage.csv', toCsv([['runner', 'week_start', 'km'], ...rows.filter((w) => groupRunnerIds.has(w.runner_id)).map((w) => [name(w.runner_id), w.week_start, Number(w.km)])]));
       } else {
         const rows = await fetchAll<Trial>('time_trials', 'id, runner_id, trial_date, distance_km, splits_sec, avg_heart_rate, max_heart_rate', 'trial_date');
         const head = ['runner', 'date', 'distance_km', 'total', 'avg_pace_per_km', 'avg_heart_rate_bpm', 'max_heart_rate_bpm', ...Array.from({ length: 10 }, (_, k) => `km${k + 1}`)];
@@ -150,7 +157,7 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
           'time-trials.csv',
           toCsv([
             head,
-            ...rows.map((t) => {
+            ...rows.filter((t) => groupRunnerIds.has(t.runner_id)).map((t) => {
               const sp = t.splits_sec.map(Number);
               const total = sp.reduce((a, b) => a + b, 0);
               return [name(t.runner_id), t.trial_date, t.distance_km, fmtT(total), fmtT(total / t.distance_km), t.avg_heart_rate, t.max_heart_rate, ...Array.from({ length: 10 }, (_, k) => (sp[k] != null ? fmtT(sp[k]) : ''))];
@@ -232,6 +239,15 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
           </form>
         </div>
 
+        {groups.length > 1 && (
+          <label className="runner-picker group-picker">
+            <span className="muted small">Running group</span>
+            <select aria-label="Select running group" value={selectedGroupId} onChange={(event) => setSelectedGroupId(event.target.value)}>
+              {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </label>
+        )}
+
         {c.runners.length === 0 && (
           <div className="banner">
             {canManage ? 'No runners yet. Use Add runner to start your team.' : 'No runners yet. Ask a coach to add you.'}
@@ -246,14 +262,14 @@ export default function Dashboard({ profile, groupName, runners, weeks, daily, t
         ) : dashboardView === 'admin' && isAdmin ? (
           <AdminView currentUserId={profile.id} />
         ) : dashboardView === 'workouts' ? (
-          <WorkoutsView canManage={canManage} />
+          <WorkoutsView canManage={canManage} groupId={selectedGroupId} />
         ) : dashboardView === 'all' && c.runners.length > 0 ? (
-          <AllMembersView runners={c.runners} entries={daily} legacyWeeks={weeks} trials={c.trials} today={today} />
+          <AllMembersView runners={c.runners} entries={groupDaily} legacyWeeks={groupWeeks} trials={c.trials} today={today} />
         ) : dashboardView === 'runner' && (
           <>
-            <Tiles c={c} profile={profile} runner={selectedRunner} daily={daily} today={today} />
-            <MileageChart runner={selectedRunner} entries={daily} view={mileageView} anchor={mileageAnchor} />
-            <MileageGrid runner={selectedRunner} entries={daily} legacyWeeks={weeks} today={today} view={mileageView} setView={setMileageView} anchor={mileageAnchor} setAnchor={setMileageAnchor} canEdit={!!selectedWritable} onEdit={openMileage} />
+            <Tiles c={c} profile={profile} runner={selectedRunner} daily={groupDaily} today={today} />
+            <MileageChart runner={selectedRunner} entries={groupDaily} view={mileageView} anchor={mileageAnchor} />
+            <MileageGrid runner={selectedRunner} entries={groupDaily} legacyWeeks={groupWeeks} today={today} view={mileageView} setView={setMileageView} anchor={mileageAnchor} setAnchor={setMileageAnchor} canEdit={!!selectedWritable} onEdit={openMileage} />
             <TrialPanel
               c={c}
               sel={eff}

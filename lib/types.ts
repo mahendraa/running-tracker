@@ -9,10 +9,13 @@ export type Profile = {
   weekly_target_km: number | null;
 };
 
+export type RunningGroup = { id: string; name: string; can_manage: boolean };
+
 export type Runner = {
   id: string;
   name: string;
   user_id: string | null;
+  group_id: string;
   created_at: string;
 };
 

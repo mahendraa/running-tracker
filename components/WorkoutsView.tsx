@@ -135,7 +135,7 @@ function workoutFromRow(row: WorkoutRow): Workout {
   };
 }
 
-export default function WorkoutsView({ canManage }: { canManage: boolean }) {
+export default function WorkoutsView({ canManage, groupId }: { canManage: boolean; groupId: string }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
@@ -151,7 +151,10 @@ export default function WorkoutsView({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     let active = true;
     async function loadWorkouts() {
-      const { data, error } = await createClient().from('workouts').select('*').order('workout_date', { ascending: false }).order('created_at', { ascending: false });
+      setLoading(true);
+      setWorkouts([]);
+      setSelectedId('');
+      const { data, error } = await createClient().from('workouts').select('*').eq('group_id', groupId).order('workout_date', { ascending: false }).order('created_at', { ascending: false });
       if (!active) return;
       if (error) setLoadError(`Could not load workouts: ${error.message}. Apply the team-workouts SQL migration in Supabase, then try again.`);
       else {
@@ -163,7 +166,7 @@ export default function WorkoutsView({ canManage }: { canManage: boolean }) {
     }
     void loadWorkouts();
     return () => { active = false; };
-  }, []);
+  }, [groupId]);
   const visibleWorkouts = useMemo(() => workouts
     .filter((workout) => filter === 'all' || (filter === 'upcoming' ? workout.date >= today : workout.date < today))
     .sort((a, b) => b.date.localeCompare(a.date)), [filter, today, workouts]);

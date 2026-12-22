@@ -112,7 +112,7 @@ export default function AdminView({ currentUserId }: Props) {
     await load();
   }
 
-  const coachOptions = (groupId: string) => members.filter((member) => member.group_id === groupId && member.role !== 'admin' && member.access_status === 'active');
+  const coachOptions = () => members.filter((member) => member.role !== 'admin' && member.access_status === 'active');
 
   return (
     <section className="admin-view" aria-labelledby="admin-title">
@@ -150,7 +150,7 @@ export default function AdminView({ currentUserId }: Props) {
             <div className="card-h"><div><h3 id="admin-groups-title">Group setup</h3><p>Choose a coach for each group. Members of a group can see that group’s running data.</p></div></div>
             {groups.map((group) => {
               const coach = group.coach_user_id ? memberById.get(group.coach_user_id) : undefined;
-              const candidates = coachOptions(group.id);
+              const candidates = coachOptions();
               return (
                 <div className="admin-group-row" key={group.id}>
                   <div className="admin-group-name"><b>{group.name}</b><span className="muted small">{members.filter((member) => member.group_id === group.id).length} members</span></div>
@@ -167,7 +167,7 @@ export default function AdminView({ currentUserId }: Props) {
           </section>
 
           <section className="card admin-members" aria-labelledby="admin-members-title">
-            <div className="card-h"><div><h3 id="admin-members-title">Team members</h3><p>Current accounts have been placed in SSA. Assign new members when they join.</p></div></div>
+            <div className="card-h"><div><h3 id="admin-members-title">Team members</h3><p>Assign each runner to the group they joined. Coaches can be assigned to multiple groups above.</p></div></div>
             {members.length === 0 ? <p className="muted">No members yet.</p> : (
               <div className="scroll">
                 <table className="admin-table">
@@ -178,7 +178,7 @@ export default function AdminView({ currentUserId }: Props) {
                     return (
                       <tr key={member.id}>
                         <td><b>{member.display_name || 'Unnamed member'}</b><span className="muted small" style={{ display: 'block' }}>{member.email || 'Email unavailable'}{isSelf ? ' · You' : ''}</span></td>
-                        <td><select aria-label={`Group for ${member.display_name}`} value={member.group_id} disabled={saving || member.role === 'admin'} onChange={(event) => void assign(member.id, event.target.value, member.role === 'coach' ? 'coach' : 'runner')}>
+                        <td><select aria-label={`Group for ${member.display_name}`} value={member.group_id} disabled={saving || member.role !== 'runner'} onChange={(event) => void assign(member.id, event.target.value, 'runner')}>
                           {groups.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                         </select></td>
                         <td>{member.role === 'admin' ? <span className="admin-role">Administrator</span> : <select aria-label={`Role for ${member.display_name}`} value={member.role as Exclude<Role, 'admin'>} disabled={saving} onChange={(event) => void assign(member.id, group?.id ?? currentGroup?.id ?? '', event.target.value as 'coach' | 'runner')}>
