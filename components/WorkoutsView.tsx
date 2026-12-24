@@ -45,7 +45,7 @@ function instructionsOf(workout: Workout) {
   return workout.sections.map((section) => [section.title, section.text, ...(section.items ?? []).map((item) => `- ${item}`)].filter(Boolean).join('\n')).join('\n\n');
 }
 
-function workoutShareMessage(workout: Workout) {
+function workoutShareMessage(workout: Workout, groupName: string) {
   const schedule = [
     `${dateLabel(workout.date)} · ${workout.kind}`,
     workout.location ? `📍 ${workout.location}` : '',
@@ -55,7 +55,7 @@ function workoutShareMessage(workout: Workout) {
   ].filter(Boolean).join('\n');
   const isLocalAddress = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   const message = [
-    `🏃 ${workout.title}`,
+    `🏃 ${groupName} · ${workout.title}`,
     schedule,
     instructionsOf(workout),
     !isLocalAddress ? `Open Running Tracker:\n${window.location.origin}` : '',
@@ -63,8 +63,8 @@ function workoutShareMessage(workout: Workout) {
   return message;
 }
 
-async function shareWorkoutOnWhatsApp(workout: Workout) {
-  const message = workoutShareMessage(workout);
+async function shareWorkoutOnWhatsApp(workout: Workout, groupName: string) {
+  const message = workoutShareMessage(workout, groupName);
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (isMobile && navigator.share) {
@@ -135,7 +135,7 @@ function workoutFromRow(row: WorkoutRow): Workout {
   };
 }
 
-export default function WorkoutsView({ canManage, groupId }: { canManage: boolean; groupId: string }) {
+export default function WorkoutsView({ canManage, groupId, groupName }: { canManage: boolean; groupId: string; groupName: string }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
@@ -194,6 +194,7 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
       return;
     }
     const row = {
+      group_id: groupId,
       title: draft.title.trim(),
       workout_date: draft.date,
       kind: draft.kind.trim(),
@@ -217,14 +218,14 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
     setSelectedId(updated.id);
     setFilter('all');
     setDraft(null);
-    setSavedNote(editingId ? 'Workout updated for the team.' : 'Workout published for the team.');
+    setSavedNote(editingId ? `Workout updated for ${groupName}.` : `Workout published for ${groupName}.`);
     window.setTimeout(() => setSavedNote(''), 4500);
     setSaving(false);
   }
 
   async function deleteWorkout(workout: Workout) {
     if (deletingId) return;
-    if (!window.confirm(`Delete “${workout.title}”? This removes it for the whole team.`)) return;
+    if (!window.confirm(`Delete “${workout.title}”? This removes it for all ${groupName} members.`)) return;
     setDeletingId(workout.id);
     setLoadError('');
     const { error } = await createClient().from('workouts').delete().eq('id', workout.id);
@@ -236,7 +237,7 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
     const nextWorkout = visibleWorkouts.find((item) => item.id !== workout.id);
     setWorkouts((current) => current.filter((item) => item.id !== workout.id));
     setSelectedId(nextWorkout?.id ?? '');
-    setSavedNote('Workout deleted for the team.');
+    setSavedNote(`Workout deleted for ${groupName}.`);
     window.setTimeout(() => setSavedNote(''), 4500);
     setDeletingId(null);
   }
@@ -248,10 +249,10 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
 
       <div className="card workouts-toolbar">
         <div>
-          <h2>Team workouts</h2>
-          <p>Coach-published plans and instructions for the whole team.</p>
+          <h2>{groupName} workouts</h2>
+          <p>Coach-published plans and instructions for this group.</p>
         </div>
-        {canManage && <button type="button" className="btn" onClick={() => openEditor()} disabled={loading}>Publish workout</button>}
+        {canManage && <button type="button" className="btn" onClick={() => openEditor()} disabled={loading}>Publish for {groupName}</button>}
       </div>
 
       <div className="workout-filters" role="group" aria-label="Filter workouts">
@@ -279,7 +280,7 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
                 <h2>{selected.title}</h2>
                 <p className="workout-date">{dateLabel(selected.date)}</p>
               </div>
-              {canManage && <div className="actions"><button type="button" className="btn ghost" onClick={() => shareWorkoutOnWhatsApp(selected)}>Share on WhatsApp</button><button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button><button type="button" className="btn workout-delete" onClick={() => void deleteWorkout(selected)} disabled={deletingId === selected.id}>{deletingId === selected.id ? 'Deleting…' : 'Delete workout'}</button></div>}
+              {canManage && <div className="actions"><button type="button" className="btn ghost" onClick={() => shareWorkoutOnWhatsApp(selected, groupName)}>Share on WhatsApp</button><button type="button" className="btn ghost" onClick={() => openEditor(selected)}>Edit workout</button><button type="button" className="btn workout-delete" onClick={() => void deleteWorkout(selected)} disabled={deletingId === selected.id}>{deletingId === selected.id ? 'Deleting…' : 'Delete workout'}</button></div>}
             </header>
             <div className="workout-facts">
               <div><span>Location</span><b>{selected.location || 'Not specified'}</b></div>
@@ -296,7 +297,7 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
                 </section>
               ))}
             </div>
-            <p className="workout-visible-note">Visible to all team members</p>
+            <p className="workout-visible-note">Visible to all {groupName} members</p>
           </article>
         ) : (
           <div className="card workout-detail workout-empty-detail">Choose a workout to view the full plan.</div>
@@ -306,8 +307,8 @@ export default function WorkoutsView({ canManage, groupId }: { canManage: boolea
       {draft && (
         <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraft(null); }}>
           <form className="sheet workout-editor" role="dialog" aria-modal="true" aria-labelledby="workout-editor-title" onSubmit={saveWorkout}>
-            <h2 id="workout-editor-title">{editingId ? 'Edit workout' : 'Publish workout'}</h2>
-            <p className="hint">Published workouts are visible to every signed-in team member.</p>
+            <h2 id="workout-editor-title">{editingId ? `Edit ${groupName} workout` : `Publish ${groupName} workout`}</h2>
+            <p className="hint">This workout will be visible to members of {groupName}.</p>
             <div className="workout-form-grid">
               <div className="workout-form-wide"><label htmlFor="workout-title">Workout title</label><input id="workout-title" required maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="For example, 4 x 4 Norwegian speed run" /></div>
               <div><label htmlFor="workout-date">Date</label><input id="workout-date" required type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></div>

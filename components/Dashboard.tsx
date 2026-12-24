@@ -262,7 +262,7 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
         ) : dashboardView === 'admin' && isAdmin ? (
           <AdminView currentUserId={profile.id} />
         ) : dashboardView === 'workouts' ? (
-          <WorkoutsView canManage={canManage} groupId={selectedGroupId} />
+          <WorkoutsView canManage={canManage} groupId={selectedGroupId} groupName={groupName} />
         ) : dashboardView === 'all' && c.runners.length > 0 ? (
           <AllMembersView runners={c.runners} entries={groupDaily} legacyWeeks={groupWeeks} trials={c.trials} today={today} />
         ) : dashboardView === 'runner' && (
