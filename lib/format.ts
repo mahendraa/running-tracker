@@ -47,11 +47,12 @@ export const fmtD = (d: number) => {
   return r === 0 ? '0 s' : `${r > 0 ? '+' : '−'}${Math.abs(r)} s`;
 };
 
-/** "4:05", "4:05.5" or "405" to seconds; NaN when it does not parse. */
+/** "4:05", "4:05.5" or phone keypad input "405" to seconds; NaN when invalid. */
 export function parseTime(v: string): number {
   const t = v.trim();
   let m = t.match(/^(\d{1,2}):([0-5]?\d)(?:\.(\d+))?$/);
   if (m) return +m[1] * 60 + +m[2] + (m[3] ? +`0.${m[3]}` : 0);
-  m = t.match(/^(\d{3,4})$/);
-  return m ? +m[1] : NaN;
+  m = t.match(/^(\d{1,2})(\d{2})$/);
+  if (!m || +m[2] > 59) return NaN;
+  return +m[1] * 60 + +m[2];
 }

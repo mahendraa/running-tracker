@@ -361,6 +361,7 @@ export function TrialForm({
           ))}
         </div>
         <span className="lb">Split for each kilometre (m:ss)</span>
+        <p className="hint">On a phone, type digits only: 405 becomes 4:05. You can also enter the colon format.</p>
         <div className="sp-grid">
           {Array.from({ length: dist }, (_, k) => (
             <label key={k}>
@@ -373,6 +374,10 @@ export function TrialForm({
                 autoComplete="off"
                 value={vals[k]}
                 onChange={(e) => setVal(k, e.target.value)}
+                onBlur={() => {
+                  const seconds = parseTime(vals[k]);
+                  if (Number.isFinite(seconds)) setVal(k, fmtT(seconds));
+                }}
               />
             </label>
           ))}
