@@ -24,7 +24,10 @@ type Workout = {
 };
 
 type Draft = Omit<Workout, 'id' | 'sections'> & { instructions: string };
-const workoutKinds = ['Core training', 'Strength training', 'Speed run', 'Long run', 'Rest day'] as const;
+const workoutKinds = [
+  'Core training', 'Strength training', 'Speed run', 'Long run', 'Rest day',
+  'Stretching', 'Beach Training', 'Circuit Training', 'Boot Camp', 'Plyometrics', 'ABC Drills',
+] as const;
 type WorkoutRow = {
   id: string;
   title: string;
@@ -101,6 +104,30 @@ function templateFromKind(kind: string, date = todayLocal()): Draft {
     'Rest day': {
       ...common, title: 'Rest day', location: '', reportAt: '', startAt: '', finishAt: '',
       instructions: 'Recovery\nRest means rest. Sleep as long as you need to recover from the training week.\n\nOptional activity\nIf you feel good, choose gentle non-impact cross-training such as cycling or swimming. Keep it easy and prioritize recovery.',
+    },
+    'Stretching': {
+      ...common, title: 'Stretching session', location: 'Mindspace',
+      instructions: 'Session focus\nCoach: add the mobility and stretching sequence for this session. Keep movements controlled and work within a comfortable range.\n\nBring along\n- Exercise mat\n- Water\n\nSession plan\n- Add the duration or repetitions for each movement\n- Include any breathing or cool-down instructions for the group',
+    },
+    'Beach Training': {
+      ...common, title: 'Beach training', location: 'Beach location to be confirmed',
+      instructions: 'Meet-up and conditions\nConfirm the meeting point, tide and surface conditions before publishing. Bring water and suitable footwear.\n\nSession plan\n- Warm-up: add easy running and mobility instructions\n- Main set: add the coach’s beach running or strength activities, distances and repetitions\n- Recovery: add rest intervals and hydration guidance\n- Cool-down: add an easy finish and stretching instructions\n\nSafety\nKeep the session appropriate for the surface and conditions. Members should stop if they feel pain or unwell.',
+    },
+    'Circuit Training': {
+      ...common, title: 'Circuit training', location: 'Mindspace',
+      instructions: 'Bring along\n- Water and electrolytes\n- Exercise mat\n- Any equipment listed by the coach\n\nCircuit plan\nAdd each station, work time or repetitions, and rest between stations.\n- Station 1: add exercise and duration/repetitions\n- Station 2: add exercise and duration/repetitions\n- Station 3: add exercise and duration/repetitions\n- Number of rounds: add rounds and recovery between rounds\n\nFinish\nAdd cool-down and stretching instructions.',
+    },
+    'Boot Camp': {
+      ...common, title: 'Boot camp', location: 'Meeting point to be confirmed',
+      instructions: 'What to bring\n- Water and electrolytes\n- Exercise mat, if needed\n- Any equipment listed by the coach\n\nSession plan\n- Warm-up: add the group warm-up\n- Main session: list each activity, duration or repetitions, and recovery\n- Team challenge: add details if planned\n- Cool-down: add recovery and stretching instructions\n\nCoach notes\nAdjust activities and intensity for the group. Members should stop if they feel pain or unwell.',
+    },
+    'Plyometrics': {
+      ...common, title: 'Plyometrics session', location: 'Track / ground to be confirmed',
+      instructions: 'Readiness and surface\nUse a suitable, clear surface and follow the coach’s demonstration. Keep repetitions controlled and allow recovery between sets.\n\nSession plan\n- Warm-up: add easy movement and dynamic preparation\n- Exercise 1: add movement, repetitions and sets\n- Exercise 2: add movement, repetitions and sets\n- Exercise 3: add movement, repetitions and sets\n- Recovery: add rest between sets\n- Cool-down: add easy movement and stretching\n\nMembers returning from a break or managing discomfort should check with the coach about an alternative.',
+    },
+    'ABC Drills': {
+      ...common, title: 'ABC running drills', location: 'Track / ground to be confirmed',
+      instructions: 'Drill sequence\nCoach: select the drills and give the distance, repetitions and recovery for each. Possible options include A-skips, B-skips, high knees, butt kicks and ankling.\n\nSession plan\n- Warm-up: add easy running and mobility\n- Drill 1: add distance/repetitions\n- Drill 2: add distance/repetitions\n- Drill 3: add distance/repetitions\n- Recovery: walk back or add a rest interval\n- Cool-down: add easy running and stretching\n\nFocus on relaxed, controlled movement and follow the coach’s demonstration.',
     },
   };
   return templates[kind as (typeof workoutKinds)[number]] ?? templates['Core training'];
