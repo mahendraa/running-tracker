@@ -15,13 +15,16 @@ function safeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Sync failed. Try again later.';
 }
 
+function allowedOrigin(origin: string | null) {
+  return !!origin && (process.env.TRACKER_ORIGIN || '').split(',').map((value) => value.trim()).includes(origin);
+}
+
 export async function OPTIONS(request: Request) {
-  const configuredOrigin = process.env.TRACKER_ORIGIN;
   const origin = request.headers.get('origin');
-  if (origin && configuredOrigin && origin !== configuredOrigin) return json({ error: 'Origin not allowed.' }, 403);
+  if (origin && !allowedOrigin(origin)) return json({ error: 'Origin not allowed.' }, 403);
   const response = new Response(null, { status: 204 });
-  if (origin && configuredOrigin && origin === configuredOrigin) {
-    response.headers.set('Access-Control-Allow-Origin', configuredOrigin);
+  if (origin && allowedOrigin(origin)) {
+    response.headers.set('Access-Control-Allow-Origin', origin);
     response.headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
     response.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     response.headers.set('Access-Control-Max-Age', '600');
@@ -32,9 +35,7 @@ export async function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   const origin = request.headers.get('origin');
-  const configuredOrigin = process.env.TRACKER_ORIGIN;
-  if (origin && configuredOrigin && origin !== configuredOrigin) return json({ error: 'Origin not allowed.' }, 403);
-  if (origin && !configuredOrigin) return json({ error: 'TRACKER_ORIGIN must be configured for browser requests.' }, 503);
+  if (origin && !allowedOrigin(origin)) return json({ error: 'Origin not allowed.' }, 403);
   const match = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ error: 'A signed-in tracker session is required.' }, 401, origin);
 
