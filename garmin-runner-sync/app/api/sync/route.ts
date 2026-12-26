@@ -76,7 +76,12 @@ export async function POST(request: Request) {
   const { data: syncRequest, error: insertRequestError } = await db.from('sync_requests').insert({
     runner_id: target.runnerId, requested_by: user.id, source: 'app', status: 'running', started_at: new Date().toISOString(),
   }).select('id').single();
-  if (insertRequestError || !syncRequest) return json({ error: 'A sync request could not be started. Check whether a sync is already queued.' }, 409, origin);
+  if (insertRequestError || !syncRequest) {
+    const code = insertRequestError?.code || 'unknown';
+    const message = code === '23505' ? 'A sync request is already queued.'
+      : 'Could not create the sync request. Check the service database configuration.';
+    return json({ error: `${message} (Code: ${code})` }, code === '23505' ? 409 : 500, origin);
+  }
   const requestId = syncRequest.id as string;
 
   try {
