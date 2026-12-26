@@ -75,7 +75,7 @@ export async function fetchActivitySplits(base: string, token: string, activityI
   const decoder = new Decoder(stream);
   const samples: Array<{ time: number; distance: number }> = [];
   const { errors } = decoder.read({
-    mesgListener: (messageNumber: number, message: Record<string, unknown>) => {
+    mesgListener: (messageNumber, message) => {
       if (messageNumber !== Profile.MesgNum.RECORD) return;
       const t = message.timestamp;
       const time = t instanceof Date ? t.getTime() / 1000 : Number(t);
