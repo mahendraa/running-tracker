@@ -18,6 +18,7 @@ import AllMembersView from './AllMembersView';
 import WorkoutsView from './WorkoutsView';
 import AdminView from './AdminView';
 import RunnerAccessView from './RunnerAccessView';
+import GarminPanel from './GarminPanel';
 import { GarminImportForm, MileageForm, RunnerForm, SettingsForm, TrialForm, type Done } from './Forms';
 
 type Modal = null | 'runner' | 'mileage' | 'garmin-import' | 'trial' | 'heart-rate' | 'settings';
@@ -35,7 +36,7 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
   const [mileageKm, setMileageKm] = useState<number | undefined>();
   const [mileageView, setMileageView] = useState<MileageView>('week');
   const [mileageAnchor, setMileageAnchor] = useState(serverToday);
-  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts' | 'admin' | 'access'>('runner');
+  const [dashboardView, setDashboardView] = useState<'runner' | 'all' | 'workouts' | 'admin' | 'access' | 'garmin'>('runner');
   const [toast, setToast] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -205,6 +206,7 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
             <button type="button" className={`dashboard-tab${dashboardView === 'runner' ? ' active' : ''}`} aria-pressed={dashboardView === 'runner'} onClick={() => setDashboardView('runner')}>Runner detail</button>
             <button type="button" className={`dashboard-tab${dashboardView === 'all' ? ' active' : ''}`} aria-pressed={dashboardView === 'all'} onClick={() => setDashboardView('all')}>All members</button>
           </>}
+          {selectedWritable && <button type="button" className={`dashboard-tab${dashboardView === 'garmin' ? ' active' : ''}`} aria-pressed={dashboardView === 'garmin'} onClick={() => setDashboardView('garmin')}>Garmin sync</button>}
           <button type="button" className={`dashboard-tab${dashboardView === 'workouts' ? ' active' : ''}`} aria-pressed={dashboardView === 'workouts'} onClick={() => setDashboardView('workouts')}>Workouts</button>
           {canManage && <button type="button" className={`dashboard-tab${dashboardView === 'access' ? ' active' : ''}`} aria-pressed={dashboardView === 'access'} onClick={() => setDashboardView('access')}>Runner access</button>}
           {isAdmin && <button type="button" className={`dashboard-tab${dashboardView === 'admin' ? ' active' : ''}`} aria-pressed={dashboardView === 'admin'} onClick={() => setDashboardView('admin')}>Admin</button>}
@@ -261,6 +263,8 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
           <RunnerAccessView />
         ) : dashboardView === 'admin' && isAdmin ? (
           <AdminView currentUserId={profile.id} />
+        ) : dashboardView === 'garmin' && selectedWritable ? (
+          <GarminPanel runner={selectedWritable} onReviewed={refresh} />
         ) : dashboardView === 'workouts' ? (
           <WorkoutsView canManage={canManage} groupId={selectedGroupId} groupName={groupName} />
         ) : dashboardView === 'all' && c.runners.length > 0 ? (

@@ -40,6 +40,18 @@ with an error rather than changing them).
    private team if you do not want to configure email delivery.
 4. Copy the project URL and anon key from **Project Settings > API**.
 
+### Garmin sync and review
+
+The dashboard's **Garmin sync** tab calls the on-demand `garmin-runner-sync` Vercel service for the
+selected runner. New runs appear in **Review new runs** before they affect mileage. **Add to tracker**
+marks a run imported and recalculates that date's mileage; **Ignore** keeps it out. Candidate 5K/10K
+activities include per-kilometre splits.
+
+The Garmin tables and worker role are migrations `0012` and `0013`. Run `0014_garmin_review_workflow.sql`
+in the Supabase SQL Editor to enable the atomic review action. Configure `NEXT_PUBLIC_GARMIN_SYNC_URL`
+with the deployed service URL. The Vercel service's environment variables hold each runner's mapped
+Garmin key and tracker runner ID; coaches/admins can sync selected runners they are authorized to manage.
+
 ## 2. Deploy with Docker (recommended)
 
 ```bash

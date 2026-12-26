@@ -268,6 +268,30 @@ td small { color: var(--ink-2); font-weight: 400; margin-left: 6px; }
 .tip b { font-weight: 600; }
 .tip .m { color: var(--ink-2); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-size: 13px; z-index: 70; max-width: 90vw; }
+
+.garmin-view { display: flex; flex-direction: column; gap: 14px; }
+.garmin-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.garmin-heading p, .garmin-note, .garmin-caution { color: var(--ink-2); font-size: 13px; margin-top: 3px; }
+.garmin-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; padding-top: 14px; }
+.garmin-status-grid > div, .garmin-run-facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.garmin-status-grid span, .garmin-run-facts span, .garmin-splits > span:first-child { color: var(--ink-2); font-size: 11px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; }
+.garmin-status-grid b, .garmin-run-facts b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.garmin-error { color: var(--crit); font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
+.garmin-caution { border-left: 3px solid var(--axis); padding-left: 10px; margin: 0 0 10px; }
+.garmin-list { display: flex; flex-direction: column; }
+.garmin-run { padding: 14px 0; border-top: 1px solid var(--grid); }
+.garmin-run-top { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.garmin-run-top h3 { font-size: 14px; font-weight: 650; }
+.garmin-run-top h3 span { color: var(--ink-2); font-weight: 500; }
+.garmin-run-top p { margin-top: 2px; font-size: 12.5px; text-transform: capitalize; }
+.garmin-run-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.garmin-splits { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin-top: 12px; font-size: 12.5px; }
+.garmin-splits > span:not(:first-child) { background: var(--wash); border-radius: 5px; padding: 3px 7px; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) {
+  .garmin-run-top .actions { width: 100%; }
+  .garmin-run-top .actions button { flex: 1; }
+  .garmin-status-grid { grid-template-columns: 1fr 1fr; }
+}
 .overlay { position: fixed; inset: 0; background: rgba(8, 12, 16, .55); z-index: 40; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto;
   padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 .sheet { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 20px; width: 100%; max-width: 500px; margin-block: auto; }
