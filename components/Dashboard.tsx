@@ -86,6 +86,9 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
 
   const isAdmin = profile.role === 'admin';
   const canManage = isAdmin || !!groups.find((group) => group.id === selectedGroupId)?.can_manage;
+  const showGroupPicker = isAdmin || profile.role === 'coach';
+  const sortedGroups = useMemo(() => [...groups].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [groups]);
+  const sortedRunners = useMemo(() => [...groupRunners].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)), [groupRunners]);
   const selectedRunner = c.runners.find((r) => r.id === eff.runnerId);
   const canWrite = useCallback(
     (rid: string) => canManage || c.runners.find((r) => r.id === rid)?.user_id === profile.id,
@@ -106,6 +109,15 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
 
   function selectRunner(id: string) {
     setSel({ runnerId: id, dist: eff.dist, trialId: null });
+  }
+
+  function selectGroup(id: string) {
+    const available = runners.filter((runner) => runner.group_id === id)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id));
+    setSelectedGroupId(id);
+    setSel({ runnerId: available.find((runner) => runner.user_id === profile.id)?.id ?? available[0]?.id ?? null, dist: 5, trialId: null });
+    if (dashboardView === 'access' && !groups.find((group) => group.id === id)?.can_manage && !isAdmin) setDashboardView('runner');
+    if (dashboardView === 'garmin' && !available.some((runner) => runner.user_id === profile.id) && !groups.find((group) => group.id === id)?.can_manage && !isAdmin) setDashboardView('runner');
   }
 
   function openMileage(date = today, km?: number) {
@@ -212,15 +224,21 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
           {isAdmin && <button type="button" className={`dashboard-tab${dashboardView === 'admin' ? ' active' : ''}`} aria-pressed={dashboardView === 'admin'} onClick={() => setDashboardView('admin')}>Admin</button>}
         </nav>
 
-        {dashboardView === 'runner' && c.runners.length > 0 && (
-          <nav className="runner-picker" aria-label="Choose runner">
-            <span className="muted small">Runner</span>
-            {c.runners.map((runner) => (
-              <button key={runner.id} type="button" className={`btn runner-tab${eff.runnerId === runner.id ? ' active' : ''}`} aria-pressed={eff.runnerId === runner.id} onClick={() => selectRunner(runner.id)}>
-                {runner.name}{runner.user_id === profile.id ? ' · You' : ''}
-              </button>
-            ))}
-          </nav>
+        {(showGroupPicker || (dashboardView === 'runner' && sortedRunners.length > 0)) && (
+          <div className="dashboard-selectors">
+            {showGroupPicker && <label>
+              <span>Running group</span>
+              <select value={selectedGroupId} onChange={(event) => selectGroup(event.target.value)}>
+                {sortedGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              </select>
+            </label>}
+            {dashboardView === 'runner' && sortedRunners.length > 0 && <label>
+              <span>Runner</span>
+              <select value={eff.runnerId ?? ''} onChange={(event) => selectRunner(event.target.value)}>
+                {sortedRunners.map((runner) => <option key={runner.id} value={runner.id}>{runner.name}{runner.user_id === profile.id ? ' · You' : ''}</option>)}
+              </select>
+            </label>}
+          </div>
         )}
 
         <div className="status">
@@ -240,15 +258,6 @@ export default function Dashboard({ profile, groups, runners, weeks, daily, tria
             </button>
           </form>
         </div>
-
-        {groups.length > 1 && (
-          <label className="runner-picker group-picker">
-            <span className="muted small">Running group</span>
-            <select aria-label="Select running group" value={selectedGroupId} onChange={(event) => setSelectedGroupId(event.target.value)}>
-              {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </select>
-          </label>
-        )}
 
         {c.runners.length === 0 && (
           <div className="banner">
