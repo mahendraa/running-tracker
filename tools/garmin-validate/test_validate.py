@@ -10,6 +10,8 @@ import sys
 import tempfile
 import threading
 import zipfile
+from datetime import date, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import fit_min as F
 
@@ -92,7 +94,9 @@ class Mock(http.server.BaseHTTPRequestHandler):
             return self.send(401, {'error': 'no token'})
         p = self.path
         if p.startswith('/activitylist-service/activities/search/activities'):
-            if 'startDate=2021' in p:
+            params = parse_qs(urlsplit(p).query)
+            start = params.get('startDate', [None])[0]
+            if start and date.fromisoformat(start) < date.today() - timedelta(days=4 * 365):
                 return self.send(403, {'message': 'out of range'})
             self.server.seen.append(p)
             return self.send(200, [
@@ -103,10 +107,6 @@ class Mock(http.server.BaseHTTPRequestHandler):
         if p == '/download-service/files/activity/12':
             assert self.headers.get('Accept') == 'application/x-zip-compressed'
             return self.send(200, FIT_ZIP, 'application/zip')
-        if p.startswith('/wellnessactivity-service/activity/summary/range/'):
-            if '2021' in p or '2022' in p:
-                return self.send(403, {'message': 'out of range'})
-            return self.send(200, [{'activityId': 1}])
         self.send(404, {'error': p})
 
 
